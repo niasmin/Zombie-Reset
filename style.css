@@ -67,3 +67,7 @@ dialog{padding:17px;font-size:15px}.list{grid-template-columns:1fr}.cards button
 }
 @media(max-height:580px){#lobby{padding:10px 4vw;overflow:auto}article{margin:auto 0}h1{font-size:13vh}article p{font-size:14px;margin:8px 0}article button,#start{height:41px;font-size:16px;min-width:0}footer{font-size:12px}.eyebrow{font-size:10px}.brand{font-size:21px}.round{padding:6px}#skills{bottom:10px}#chat{width:38%}#feed{bottom:54px}}
 h1{line-height:1.04}@media(max-width:680px){.brand{filter:drop-shadow(0 2px 5px #000)}#lobby{background-image:linear-gradient(0deg,#040d10 1%,#041013a6 40%,transparent 74%,#0006),url(cover.png)}}
+#start3,#start{padding:0 25px;font-size:20px;min-width:0;height:60px;clip-path:none}
+#start3{padding-right:36px}#story{margin-top:12px;background:none;font-size:16px;border:0;height:auto;padding:8px 0;color:#eef2de}
+#story:hover{color:var(--acid)}
+@media(max-width:680px),(max-height:580px){#start3,#start{font-size:16px;padding:0 10px;flex:1;height:48px;gap:6px}.modes{gap:7px}#story{font-size:14px;margin-top:5px}#start3 .stripes{display:none}}

@@ -137,8 +137,19 @@ function snap(p){
  ps:[...players.values()].filter(a=>same(p,a)).map(actor),ms:mobs.filter(a=>same(a,p)&&a.hp).map(actor),
  nodes:nodes.filter(a=>same(a,p)&&!(p.collected[a.id]>now)),events,notes:p.notices.splice(0),chat:chat.slice(-6)}
 }
-const files={'/':'index.html'}
+const actionRoom=require('./action/rooms.cjs')
+const files={'/':'index.html','/action':'action/play.html',
+ '/action/three.js':'node_modules/three/build/three.module.min.js',
+ '/action/three.core.min.js':'node_modules/three/build/three.core.min.js',
+ '/action/merge.js':'node_modules/three/examples/jsm/utils/BufferGeometryUtils.js'}
+for(let f of ['art.js','actor.js','world.js','sim.mjs','play.css','play.js','dusk.png'])files['/action/'+f]='action/'+f
 for(let f of ['cover.png','street.png','lab.png','regular.ttf','bold.ttf','style.css','game.js','quests.json','story.mp4'])files['/'+f]=f
+if(process.env.RESET_DOWNLOAD_DIR){
+ for(const name of ['ResetAction.zip','ResetOnline.zip','Reset.zip']){
+  files['/'+name]=require('node:path').join(process.env.RESET_DOWNLOAD_DIR,name)
+ }
+ files['/classic']=require('node:path').join(process.env.RESET_DOWNLOAD_DIR,'index.html')
+}
 function allowed(q){try{return !q.headers.origin||[q.headers.host,q.headers['x-forwarded-host'],process.env.PREVIEW_HOST].includes(new URL(q.headers.origin).host)}catch{return false}}
 const server=http.createServer(async(q,r)=>{
  let route=q.url.split('?')[0]
@@ -151,7 +162,7 @@ const server=http.createServer(async(q,r)=>{
  let n=fs.statSync(f).size,m=/bytes=(\d+)-(\d*)/.exec(q.headers.range||''),start=m?+m[1]:0,end=m&&m[2]?Math.min(n-1,+m[2]):n-1
  if(start>end){r.writeHead(416);return r.end()}
  if(m)r.setHeader('Content-Range','bytes '+start+'-'+end+'/'+n)
- let mime={mp4:'video/mp4',html:'text/html; charset=utf-8',zip:'application/zip',js:'text/javascript',css:'text/css',ttf:'font/ttf',json:'application/json',png:'image/png'}
+ let mime={mjs:'text/javascript',mp4:'video/mp4',html:'text/html; charset=utf-8',zip:'application/zip',js:'text/javascript',css:'text/css',ttf:'font/ttf',json:'application/json',png:'image/png'}
  r.writeHead(m?206:200,{'Content-Type':mime[f.split('.').pop()],'Content-Length':end-start+1,'Accept-Ranges':'bytes','Cache-Control':'no-cache'})
  if(q.method==='HEAD')return r.end()
  let stream=fs.createReadStream(f,{start,end});stream.pipe(r);r.on('close',()=>stream.destroy())
@@ -159,6 +170,8 @@ const server=http.createServer(async(q,r)=>{
 const wss=new WebSocketServer({server,maxPayload:5000,path:'/live'})
 wss.on('connection',(ws,req)=>{
  if(!allowed(req))return ws.close()
+ const params=new URL(req.url,'http://localhost').searchParams
+ if(params.has('room'))return actionRoom(ws,params)
  ws.on('error',()=>ws.terminate())
  ws.on('message',data=>{try{let o=JSON.parse(data)
  if(!ws.p){ws.p=login(o);ws.session=ws.p.session}

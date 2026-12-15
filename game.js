@@ -42,7 +42,7 @@ function movie(i){
 }
 $('story').onclick=async()=>{await loaded;chapters()}
 let saved=JSON.parse(localStorage.getItem('resetHero2')||'null')
-if(saved&&!localStorage.resetRoster)localStorage.resetRoster=JSON.stringify([saved]);if(saved)$('startText').textContent='เล่นต่อ'
+if(saved&&!localStorage.resetRoster)localStorage.resetRoster=JSON.stringify([saved]);if(saved)$('startText').textContent='เล่นต่อ 2D'
 $('start').onclick=async()=>{
  await loaded
  if(saved){
@@ -269,3 +269,12 @@ function draw(t){
  if(!me.hp)text(W/2,H/2,'หมดสติ • กำลังกลับค่าย','#ffb3af',21,true)
  requestAnimationFrame(draw)
 }
+
+fetch('/ResetAction.zip',{method:'HEAD'}).then(r=>{
+ if(!r.ok){
+  const link=$('download')
+  link.href='/action'
+  link.removeAttribute('download')
+  link.textContent='แอ็กชัน 3D • เล่นกับเพื่อน'
+ }
+}).catch(()=>{})

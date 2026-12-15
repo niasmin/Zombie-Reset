@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="th">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+  />
+  <title>RESET • ฝ่าวงล้อม</title>
+  <link rel="icon" href="data:," /><link
+    rel="stylesheet"
+    href="/style.css"
+  /><link rel="stylesheet" href="/action/play.css" />
+  <script type="importmap">
+    { "imports": { "three": "/action/three.js" } }
+  </script>
+  <body>
+    <canvas id="view"></canvas><canvas id="hud"></canvas>
+    <div id="flash"></div>
+    <section id="ui" hidden>
+      <div id="mission">
+        <small id="number"></small>
+        <h2 id="title"></h2>
+        <div id="goal"></div>
+      </div>
+      <div id="top">
+        <span id="online"></span
+        ><button id="pause" title="เมนู">
+          <svg width="16" height="18" viewBox="0 0 16 18" fill="currentColor">
+            <path d="M1 1h5v16H1zM10 1h5v16h-5z" />
+          </svg>
+        </button>
+      </div>
+      <div id="status">
+        <div class="between"><b id="hp"></b><span id="stance"></span></div>
+        <div class="bar"><i id="health"></i></div>
+        <div class="bar energy"><i id="energy"></i></div>
+      </div>
+      <div id="tip"></div>
+      <div id="controls">
+        <div>
+          <kbd>WASD</kbd> เดิน　<kbd>ลากเมาส์</kbd> หมุนกล้อง　<kbd>Q</kbd>
+          ล็อกเป้า　<kbd>Space</kbd> กระโดด / ปีน
+        </div>
+        <div>
+          <kbd>J</kbd> โจมตี　<kbd>Shift</kbd> หลบ　<kbd>E</kbd> สวนกลับ　<kbd
+            >C</kbd
+          >
+          ย่อง　<kbd>R</kbd> พลังแกน
+        </div>
+      </div>
+      <div id="touch">
+        <div id="pad"><i></i></div>
+        <div id="actions">
+          <button data-a="lock">เป้า</button><button data-a="sneak">ย่อง</button
+          ><button data-a="power">พลัง</button> <button data-a="jump">ปีน</button
+          ><button data-a="parry">สวน</button><button data-a="attack">ตี</button>
+          <button data-a="use">ใช้</button><button data-a="dodge">หลบ</button>
+        </div>
+      </div>
+    </section>
+    <section id="cinema" hidden>
+      <video id="film" playsinline preload="none"></video
+      ><small id="clip"></small><button id="skip">ข้ามฉาก　›</button>
+    </section>
+    <section id="begin">
+      <div class="brand">RESET<span> / ACTION</span></div>
+      <div id="chapterMenu">
+        <div class="eyebrow"><i></i> STORY CAMPAIGN　/　3D</div>
+        <h1 id="chapter">ฝ่าวงล้อม</h1>
+        <p id="summary">กำลังเตรียมพื้นที่…</p>
+        <div class="row">
+          <button class="prime" id="solo" disabled>▶　เริ่มภารกิจ</button
+          ><button id="coop">เล่นกับเพื่อน</button>
+        </div>
+        <div class="row">
+          <button class="sub" id="select">เลือกบท</button
+          ><button class="sub" id="help">วิธีเล่น</button
+          ><a class="sub" href="/">กลับหน้าหลัก</a>
+        </div>
+      </div>
+      <label
+        ><input type="checkbox" id="cut" checked />
+        เล่นคัตซีนก่อนเริ่มภารกิจเดี่ยว</label
+      >
+    </section>
+    <dialog id="overlay"></dialog>
+    <script type="module" src="/action/play.js"></script>
+  </body>
+</html>

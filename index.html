@@ -2,12 +2,13 @@
 <body><div id="lobby">
 <header><div class="brand"><svg width="44" height="44" viewBox="0 0 48 48" fill="currentColor"><path d="M3 15 12 4h33L31 24H20l8-11H14L3 28zm15 3h7L10 43H0zm0 10h14l11 15H30z"/></svg><div>RESET<span>ONLINE</span></div></div><div class="row"><button class="round" id="audio" aria-label="เสียง"></button><button class="round" id="full" data-ic="full" aria-label="เต็มหน้าจอ"></button></div></header>
 <article>
-<div class="eyebrow"><i></i> SURVIVAL MMORPG</div>
+<div class="eyebrow"><i></i> CINEMATIC ACTION RPG</div>
 <h1>รีเซ็ต<br><em>วันสิ้นโลก</em></h1>
 <p>ปลุกพลังในตัวคุณ รวมทีมผู้รอดชีวิต<br>แล้วทวงคืนเมืองจากฝูงซอมบี้</p>
-<div class="row"><button class="prime" id="start"><span data-ic="play"></span><span id="startText">เริ่มเกม</span><span class="stripes"></span></button><button id="story"><span data-ic="book"></span>เนื้อเรื่อง</button></div>
+<div class="row modes"><a class="prime" id="start3" href="/action"><span data-ic="play"></span>แอ็กชัน 3D<span class="stripes"></span></a><button id="start"><span data-ic="team"></span><span id="startText">MMORPG 2D</span></button></div>
+<button id="story"><span data-ic="book"></span> บันทึกเนื้อเรื่อง 20 บท</button>
 </article>
-<footer><div class="row"><span class="dot"></span> เซิร์ฟเวอร์ 01 <span class="sep"></span> <span class="muted">เขตผู้รอดชีวิต</span></div><a href="https://github.com/niasmin/Zombie-Reset/releases/download/v1.0.0/ResetOnline.zip" download id="download"><span data-ic="download"></span> ดาวน์โหลดเกม</a></footer>
+<footer><div class="row"><span class="dot"></span> เซิร์ฟเวอร์ 01 <span class="sep"></span> <span class="muted">เขตผู้รอดชีวิต</span></div><a href="/ResetAction.zip" download id="download"><span data-ic="download"></span> ดาวน์โหลดเกม</a></footer>
 </div>
 <div id="world" hidden><canvas id="field"></canvas>
 <div class="hud" id="stats"></div><div class="hud" id="tools"><button id="team" title="ปาร์ตี้" data-ic="team"></button><button id="bag" title="กระเป๋า" data-ic="bag"></button><button id="menu" title="เมนู" data-ic="menu"></button></div>

@@ -1,0 +1,840 @@
+import * as T from 'three'
+import {
+  world,
+  hero,
+  step,
+  dist,
+  angle,
+  delta,
+  clamp,
+  pad,
+  special,
+  objective,
+  nearby,
+  floor,
+} from './sim.mjs'
+import { V } from './art.js'
+import { buildActor } from './actor.js'
+import { stage } from './world.js'
+
+const $ = (id) => document.getElementById(id),
+  overlay = $('overlay'),
+  film = $('film'),
+  hud = $('hud'),
+  g = hud.getContext('2d')
+const names = {
+  kill: 'ฝ่าวงล้อมซอมบี้',
+  boss: 'โค่นอสูรยักษ์',
+  elite: 'จัดการผู้กลายพันธุ์',
+  radio: 'เปิดสถานีสื่อสาร',
+  box: 'เก็บเสบียง',
+  crystal: 'เก็บผลึกพลัง',
+}
+const story = await fetch('/quests.json').then((r) => r.json())
+const briefs = [
+  'พวกเขาทิ้งคุณไว้บนถนนที่เต็มไปด้วยซอมบี้ ย่องเข้าข้างหลังตัวแรกแล้วฝ่าวงล้อมออกจากเขตกักกัน',
+  'ตามหาลังอาหารให้ค่ายผู้รอดชีวิต ปีนจากลังเตี้ยไปบนรถเพื่อเข้าถึงเสบียงที่ซ่อนอยู่',
+  'จับสัญญาณจากเสาสื่อสารบนที่สูงให้ครบ ก่อนอีกฝ่ายจะตามรอยกลุ่มของคุณเจอ',
+  'ราชาซอมบี้ยักษ์ยืนขวางทาง เลี่ยงวงกระแทกของมัน หรือรอให้สัญญาณเปลี่ยนเป็นสีทองแล้วสวนกลับ',
+  'เสบียงถูกกักไว้ตามจุดขนส่ง นำอาหารกลับไปให้คนที่รออยู่หน้าค่าย',
+  'หลังสายฟ้าสีม่วงผ่าลงกลางค่าย ให้รวบรวมผลึกที่กระจัดกระจายอยู่บนหลังคา',
+  'การเจรจาจบลงโดยไร้ข้อตกลง เปิดเสาสื่อสารเพื่อบอกทางกลับแก่ผู้รอดชีวิตที่พลัดหลง',
+  'ผู้กลายพันธุ์บุกเข้าเมืองหลังมีคนทรยศ ใช้เงาของตู้สินค้าอ้อมไปด้านหลังพวกมัน',
+  'ซอมบี้กำลังบุกที่พักพิง ฝ่าวงล้อมแล้วปลดปล่อยพลังแกนเมื่อแถบฟ้าเต็ม',
+  'อสูรขวางทางเข้าห้องวิจัย เก็บพลังจากการต่อคอมโบแล้วฝ่าแนวป้องกันของมัน',
+  'พลังสีม่วงเริ่มเปลี่ยนร่างคุณ ตามเก็บตัวอย่างผลึกตามแท่นทดลองก่อนที่จะสายไป',
+  'ทดสอบพลังที่เพิ่งตื่นด้วยการกวาดล้างฝูงซอมบี้ที่หลุดออกจากห้องกักกัน',
+  'ผู้กลายพันธุ์เฝ้าทางเข้าส่วนลึกของศูนย์วิจัย ใช้พื้นที่สูงจู่โจมก่อนถูกล้อม',
+  'ระบบตรวจพบสัญญาณผลึกจากฟ้า สำรวจลานทดลองและรวบรวมชิ้นส่วนให้ครบ',
+  'หลังการปะทะ ลังทรัพยากรถูกทิ้งไว้ในลานขนส่ง ขนกลับมาให้ฝ่ายวิจัย',
+  'สายการผลิตหุ่นรบขาดการติดต่อ เชื่อมต่อสถานีควบคุมของโรงงานอีกครั้ง',
+  'ฝูงซอมบี้ล้นห้องทดลอง ป้องกันการแพร่กระจายก่อนที่พวกมันจะหลุดไปถึงค่าย',
+  'เหล่าผู้กลายพันธุ์เฝ้าร่างมหึมาอยู่ เปิดทางไปยังแกนกลางด้วยการปราบพวกมัน',
+  'อสูรแกนกลางตื่นขึ้นแล้ว หลบวงกระแทก จับจังหวะสวนกลับ และปลดปล่อยพลังทั้งหมด',
+  'แสงแดดกลับมาส่องเมืองอีกครั้ง เปิดเสาสื่อสารเพื่อส่งสัญญาณหาผู้รอดชีวิตกลุ่มสุดท้าย',
+]
+let ch = clamp(parseInt(localStorage.reset3D) || 0, 0, 19),
+  w,
+  p,
+  online = false,
+  leader = false,
+  room = '',
+  socket,
+  round = -1,
+  uid = 'local',
+  playing = false,
+  ending = false,
+  menu = false
+let loopStarted = false,
+  software = false,
+  renderer,
+  scene,
+  camera,
+  animateStage,
+  actors = new Map(),
+  width,
+  height,
+  events = [],
+  lastEvent = 0,
+  lock = '',
+  yaw = 0,
+  pitch = 0.18,
+  camDist = 4.1,
+  shake = 0,
+  delay = 0,
+  acc = 0,
+  last = 0,
+  turnTime = 0,
+  slow = 0,
+  anim = 0
+let input = {},
+  queue = [],
+  stick = { x: 0, y: 0 },
+  drag,
+  ac,
+  audioOn = localStorage.sound3 !== 'off'
+const mobile = matchMedia('(pointer:coarse),(max-width:840px)').matches
+function tone(freq = 240, time = 0.2, vol = 0.09, wave = 'sine', end = 50) {
+  if (!audioOn || !ac) return
+  let o = ac.createOscillator(),
+    amp = ac.createGain()
+  o.type = wave
+  o.connect(amp)
+  amp.connect(ac.destination)
+  o.frequency.setValueAtTime(freq, ac.currentTime)
+  o.frequency.exponentialRampToValueAtTime(end, ac.currentTime + time)
+  amp.gain.setValueAtTime(vol, ac.currentTime)
+  amp.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + time)
+  o.start()
+  o.stop(ac.currentTime + time)
+}
+function wake() {
+  try {
+    ac ??= new AudioContext()
+    ac.resume()
+  } catch {}
+}
+function choose(i) {
+  ch = i
+  let q = story[ch]
+  $('chapter').textContent = q.title
+  $('summary').textContent = briefs[ch]
+  document.querySelector('.eyebrow').innerHTML =
+    '<i></i> CHAPTER ' + pad(ch + 1) + '　/　20'
+}
+choose(ch)
+$('cut').checked = localStorage.cut3 !== 'off'
+$('cut').onchange = () => (localStorage.cut3 = $('cut').checked ? 'on' : 'off')
+function resetInput() {
+  input = {}
+  queue = []
+  stick = { x: 0, y: 0 }
+  drag = null
+  $('pad').firstChild.style.transform = ''
+}
+function popup(title, html, close = true) {
+  resetInput()
+  menu = true
+  overlay.innerHTML =
+    '<div class="between"><h2>' +
+    title +
+    '</h2>' +
+    (close ? '<button id="close" class="close">✕</button>' : '') +
+    '</div>' +
+    html
+  if (close) $('close').onclick = resume
+  if (!overlay.open) overlay.showModal()
+  overlay.scrollTop = 0
+}
+function resume() {
+  menu = false
+  overlay.close()
+  last = performance.now()
+}
+overlay.oncancel = (e) => {
+  e.preventDefault()
+  if ($('close')) resume()
+}
+function home() {
+  location.href = '/action'
+}
+$('select').onclick = () => {
+  popup(
+    'เลือกบท',
+    '<div class="list">' +
+      story
+        .map(
+          (q, i) =>
+            '<button data-ch="' +
+            i +
+            '"><b>' +
+            pad(i + 1) +
+            '</b> ' +
+            q.title +
+            '</button>',
+        )
+        .join('') +
+      '</div>',
+  )
+  overlay.querySelectorAll('[data-ch]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        choose(+b.dataset.ch)
+        resume()
+      }),
+  )
+}
+const guide =
+  '<p>เดินด้วย WASD หรือแป้นซ้าย ลากบนฉากเพื่อหมุนกล้อง กด Q เพื่อล็อกศัตรูใกล้ตัว</p><p>กด J หรือคลิกซ้าย 3 จังหวะเพื่อต่อคอมโบ หลบด้วย Shift หรือกด E เมื่อวงเตือนเปลี่ยนเป็นสีทองเพื่อสวนกลับ กด R เมื่อแถบสีฟ้าเต็ม</p><p>กด C เพื่อย่องเข้าด้านหลังแล้วกด F ใช้พลังจู่โจม กด Space ใกล้ขอบเพื่อปีนจากลังขึ้นหลังคา เมื่ออยู่เหนือศัตรูกด F เพื่อโจมตีจากด้านบน</p><p>ตามสัญลักษณ์ ◆ ไปเก็บเป้าหมายด้วย F หรือปุ่ม “ใช้” บนมือถือ แนะนำให้หมุนจอแนวนอน</p>'
+$('help').onclick = () => popup('วิธีเล่น', guide)
+function pause() {
+  if (!playing || ending) return
+  popup(
+    online ? 'เมนูห้อง ' + room : 'พักเกม',
+    (online ? '<p>เพื่อนยังเล่นต่อและศัตรูยังเคลื่อนที่อยู่</p>' : '') +
+      '<button class="wide prime" id="back">เล่นต่อ</button><button class="wide" id="sound">เสียง • ' +
+      (audioOn ? 'เปิด' : 'ปิด') +
+      '</button>' +
+      (online ? '' : '<button class="wide" id="retry">เริ่มบทนี้ใหม่</button>') +
+      '<button class="wide" id="home">กลับไปเลือกบท</button>' +
+      guide,
+  )
+  $('back').onclick = resume
+  $('home').onclick = home
+  $('sound').onclick = () => {
+    audioOn = !audioOn
+    localStorage.sound3 = audioOn ? 'on' : 'off'
+    tone()
+    pause()
+  }
+  if ($('retry'))
+    $('retry').onclick = () => {
+      resume()
+      solo(false)
+    }
+}
+$('pause').onclick = pause
+function video(full = false) {
+  if (!full && !$('cut').checked) return Promise.resolve()
+  return new Promise((resolve) => {
+    let q = story[ch],
+      start = full === 'ending' ? q.end - 20 : q.start,
+      stop = full ? q.end : Math.min(q.end, q.start + 13)
+    $('cinema').hidden = false
+    $('clip').textContent = 'CHAPTER ' + pad(ch + 1) + '　/　' + q.title
+    $('skip').textContent = full ? 'กลับสู่เกม　›' : 'ข้ามฉาก　›'
+    function done() {
+      film.pause()
+      film.onended = film.onerror = film.ontimeupdate = null
+      film.removeAttribute('src')
+      film.load()
+      $('cinema').hidden = true
+      resolve()
+    }
+    $('skip').onclick = done
+    film.onended = film.onerror = done
+    film.ontimeupdate = () => {
+      if (film.currentTime >= stop) done()
+    }
+    film.controls = full === true
+    film.muted = !audioOn
+    film.src = '/story.mp4#t=' + start
+    film.play().catch(() => {
+      if (film.hasAttribute('src')) film.controls = true
+    })
+  })
+}
+function init() {
+  if (renderer) return true
+  try {
+    renderer = new T.WebGLRenderer({
+      canvas: $('view'),
+      antialias: !mobile,
+      powerPreference: 'high-performance',
+    })
+    let gl = renderer.getContext(),
+      debug = gl.getExtension('WEBGL_debug_renderer_info')
+    software =
+      !!debug &&
+      /SwiftShader|llvmpipe/i.test(
+        gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
+      )
+    renderer.shadowMap.enabled = !software
+    renderer.shadowMap.type = T.PCFShadowMap
+    renderer.shadowMap.autoUpdate = !mobile
+    camera = new T.PerspectiveCamera(58, 1, 0.06, 225)
+    resize()
+    return true
+  } catch {
+    popup(
+      'อุปกรณ์ไม่รองรับ WebGL 2',
+      '<p>ลองเปิดการเร่งกราฟิกในเบราว์เซอร์ หรือกลับไปเล่นโหมด 2D</p><a href="/">กลับหน้าหลัก</a>',
+    )
+    return false
+  }
+}
+function resize() {
+  width = innerWidth
+  height = innerHeight
+  if (!renderer) return
+  renderer.setPixelRatio(
+    Math.min(
+      devicePixelRatio,
+      1.35,
+      Math.sqrt(
+        (software ? 396000 : mobile ? 905000 : 1800000) / (width * height),
+      ),
+    ),
+  )
+  renderer.setSize(width, height, false)
+  camera.aspect = width / height
+  camera.fov = width < height ? 68 : 56
+  camera.updateProjectionMatrix()
+  let d = Math.min(2, devicePixelRatio)
+  hud.width = width * d
+  hud.height = height * d
+  g.setTransform(d, 0, 0, d, 0, 0)
+}
+window.onresize = resize
+function setup() {
+  if (scene) {
+    let disposed = new Set()
+    scene.traverse((o) => {
+      if (!o.isMesh && !o.isPoints) return
+      if (!disposed.has(o.geometry)) {
+        o.geometry.dispose()
+        disposed.add(o.geometry)
+      }
+      if (o.material?.map) o.material.map.dispose()
+      o.material?.dispose()
+    })
+  }
+  scene = new T.Scene()
+  actors.clear()
+  animateStage = stage(scene, w)
+  renderer.shadowMap.needsUpdate = true
+  yaw = 0
+  pitch = 0.18
+  lock = ''
+  lastEvent = 0
+  events = []
+  anim = 0
+  acc = 0
+  camDist = 4.1
+  delay = 0
+  ending = false
+  playing = true
+  shake = 0
+  slow = 0
+  turnTime = 0
+  resetInput()
+  $('ui').hidden = false
+  $('begin').hidden = true
+  $('number').textContent = 'CHAPTER　' + pad(ch + 1) + '　/　20'
+  $('title').textContent = story[ch].title
+  localStorage.reset3D = ch
+  $('online').textContent = online ? 'ห้อง ' + room : ''
+  if (!loopStarted) {
+    loopStarted = true
+    requestAnimationFrame(frame)
+  }
+  last = performance.now()
+}
+async function solo(cut = true) {
+  wake()
+  if (!init()) return
+  playing = false
+  $('ui').hidden = true
+  if (cut) await video()
+  uid = 'local'
+  w = world(ch, story[ch])
+  p = hero(uid, 'ผู้รอดชีวิต')
+  w.heroes.push(p)
+  setup()
+}
+$('solo').disabled = false
+$('solo').onclick = () => solo()
+$('coop').onclick = () => {
+  popup(
+    'ร่วมทีมออนไลน์',
+    '<p>เพื่อนใช้รหัสเดียวกันบนเซิร์ฟเวอร์เดียวกันได้สูงสุด 4 คน คนแรกเลือกบท ทุกคนเริ่มเล่นทันทีโดยไม่รอคัตซีน</p><input id="nick" maxlength="14" placeholder="ชื่อในเกม"><input id="code" class="wide" maxlength="10" placeholder="รหัสห้อง 4–10 ตัว" value="' +
+      Math.random().toString(36).slice(2, 8).toUpperCase() +
+      '"><button id="join" class="prime wide">สร้าง / เข้าห้อง</button><p id="error"></p>',
+  )
+  $('join').onclick = () => {
+    room = $('code').value.trim().toUpperCase()
+    if (!/^[A-Z0-9]{4,10}$/.test(room)) {
+      $('error').textContent = 'กรอก A–Z หรือ 0–9 จำนวน 4 ถึง 10 ตัว'
+      return
+    }
+    let nick = $('nick').value.trim()
+    wake()
+    resume()
+    if (!init()) return
+    online = true
+    popup(
+      'กำลังเชื่อมต่อ…',
+      '<p>ห้อง ' + room + '</p><button id="cancel">ยกเลิก</button>',
+      false,
+    )
+    $('cancel').onclick = home
+    socket = new WebSocket(
+      (location.protocol === 'https:' ? 'wss://' : 'ws://') +
+        location.host +
+        '/live?' +
+        new URLSearchParams({ room, nick, chapter: ch }),
+    )
+    socket.onmessage = (e) => {
+      let v = JSON.parse(e.data)
+      uid = v.id
+      leader = v.leader
+      if (round !== v.round) {
+        round = v.round
+        ch = v.state.ch
+        w = Object.assign(world(ch, story[ch]), v.state)
+        resume()
+        setup()
+      } else Object.assign(w, v.state)
+      p = w.heroes.find((a) => a.id === uid)
+      $('online').textContent =
+        room + '　' + w.heroes.length + '/4' + (leader ? ' • หัวหน้า' : '')
+      if (ending && leader && $('next')) {
+        $('next').disabled = false
+        $('next').textContent = w.over === 'win' ? 'บทถัดไป' : 'ลองอีกครั้ง'
+      }
+    }
+    socket.onclose = (e) => {
+      playing = false
+      popup(
+        e.code === 4002 ? 'ห้องเต็ม' : 'การเชื่อมต่อสิ้นสุด',
+        '<button class="wide" id="return">กลับไปเลือกห้อง</button>',
+        false,
+      )
+      $('return').onclick = home
+    }
+  }
+}
+setInterval(() => {
+  if (online && socket?.readyState === 1 && playing)
+    socket.send(JSON.stringify(controls()))
+}, 50)
+async function finish() {
+  ending = true
+  let win = w.over === 'win',
+    final = ch === 19,
+    pass = win && !final
+  if (pass) localStorage.reset3D = ch + 1
+  if (!online && win && final && $('cut').checked) {
+    playing = false
+    $('ui').hidden = true
+    await video('ending')
+    playing = true
+    $('ui').hidden = false
+  }
+  tone(win ? 530 : 130, 0.72, 0.16, 'triangle', win ? 1040 : 38)
+  popup(
+    win ? (final ? 'ผ่านบทสุดท้ายแล้ว' : 'ภารกิจสำเร็จ') : 'เสียหลักกลางวงล้อม',
+    '<small>CHAPTER ' +
+      pad(ch + 1) +
+      '</small><p>' +
+      story[ch].title +
+      '　•　' +
+      Math.min(w.n, w.q.count) +
+      ' / ' +
+      w.q.count +
+      '</p><button class="wide prime" id="next">' +
+      (online && !leader
+        ? 'รอหัวหน้าห้อง'
+        : win
+          ? final
+            ? 'เริ่มเรื่องใหม่'
+            : 'บทถัดไป'
+          : 'ลองอีกครั้ง') +
+      '</button>' +
+      (!online
+        ? '<button class="wide" id="watch">ดูวิดีโอบทนี้เต็มตอน</button>'
+        : '') +
+      '<button class="wide" id="leave">กลับไปเลือกบท</button>',
+    false,
+  )
+  $('leave').onclick = home
+  if ($('watch'))
+    $('watch').onclick = async () => {
+      overlay.close()
+      await video(true)
+      overlay.showModal()
+    }
+  $('next').disabled = online && !leader
+  $('next').onclick = () => {
+    if (online) {
+      socket.send(JSON.stringify({ next: true }))
+      return
+    }
+    resume()
+    if (win) ch = (ch + 1) % 20
+    solo(win)
+  }
+}
+function action(a) {
+  if (!playing || menu || w.over || ending) return
+  if (a === 'lock') {
+    let target = nearby(p, w.enemies, 25, (m) => m.hp)
+    lock = lock ? '' : target?.id || ''
+    return
+  }
+  queue.push(a)
+}
+const keymap = {
+  Space: 'jump',
+  KeyC: 'sneak',
+  KeyJ: 'attack',
+  KeyF: 'use',
+  KeyR: 'power',
+  KeyE: 'parry',
+  KeyQ: 'lock',
+  ShiftLeft: 'dodge',
+  ShiftRight: 'dodge',
+}
+window.onkeydown = (e) => {
+  if (!playing || menu) return
+  if (e.code === 'Escape') {
+    pause()
+    return
+  }
+  input[e.code] = true
+  if (keymap[e.code]) {
+    e.preventDefault()
+    if (!e.repeat) action(keymap[e.code])
+  }
+}
+window.onkeyup = (e) => delete input[e.code]
+window.onblur = () => {
+  resetInput()
+  if (playing && !menu && !online && !ending && !w.over) pause()
+}
+function controls() {
+  let x = stick.x + (input.KeyD ? 1 : 0) - (input.KeyA ? 1 : 0),
+    z = stick.y + (input.KeyS ? 1 : 0) - (input.KeyW ? 1 : 0)
+  return {
+    x: x * Math.cos(yaw) - z * Math.sin(yaw),
+    z: x * Math.sin(yaw) + z * Math.cos(yaw),
+    yaw: delta(0, yaw),
+    lock,
+    actions: queue.splice(0),
+  }
+}
+const canvas = $('view')
+canvas.oncontextmenu = (e) => e.preventDefault()
+canvas.onpointerdown = (e) => {
+  canvas.setPointerCapture(e.pointerId)
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, total: 0 }
+}
+canvas.onpointermove = (e) => {
+  if (!drag || drag.id !== e.pointerId) return
+  let dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y
+  drag.total += Math.hypot(dx, dy)
+  drag.x = e.clientX
+  drag.y = e.clientY
+  if (drag.total > 4) {
+    lock = ''
+    yaw += dx * 0.006
+    pitch = clamp(pitch + dy * 0.004, -0.12, 0.86)
+    turnTime = anim
+  }
+}
+canvas.onpointerup = (e) => {
+  if (drag && drag.total < 6) action(e.button === 2 ? 'parry' : 'attack')
+  drag = null
+}
+canvas.onpointercancel = () => (drag = null)
+let padElem = $('pad')
+padElem.onpointerdown = (e) => {
+  padElem.setPointerCapture(e.pointerId)
+  padElem.onpointermove(e)
+}
+padElem.onpointermove = (e) => {
+  if (!padElem.hasPointerCapture(e.pointerId)) return
+  let a = padElem.getBoundingClientRect(),
+    x = e.clientX - a.x - a.width / 2,
+    y = e.clientY - a.y - a.height / 2,
+    d = Math.max(36, Math.hypot(x, y))
+  stick = { x: x / d, y: y / d }
+  padElem.firstChild.style.transform =
+    'translate(' + stick.x * 36 + 'px,' + stick.y * 36 + 'px)'
+}
+padElem.onpointerup = padElem.onpointercancel = () => {
+  stick = { x: 0, y: 0 }
+  padElem.firstChild.style.transform = ''
+}
+document.querySelectorAll('[data-a]').forEach(
+  (b) =>
+    (b.onpointerdown = (e) => {
+      e.preventDefault()
+      action(b.dataset.a)
+    }),
+)
+function updateCamera(dt) {
+  let target = w.enemies.find((m) => m.id === lock && m.hp)
+  if (!target) lock = ''
+  if (target) {
+    yaw += delta(yaw, angle(p, target)) * Math.min(1, dt * 9)
+    pitch += (0.27 - pitch) * dt * 5
+  }
+  if (!lock && anim - turnTime > 1.2 && p.swing && p.combo)
+    yaw += delta(yaw, p.yaw) * dt * 5
+  let shoulder = width < height ? 0.41 : 0.73
+  let pivot = V(
+    p.x + shoulder * Math.cos(yaw),
+    p.y + (p.sneak ? 1.13 : 1.48),
+    p.z + shoulder * Math.sin(yaw),
+  )
+  let dir = V(
+    -Math.sin(yaw) * Math.cos(pitch),
+    Math.sin(pitch),
+    Math.cos(yaw) * Math.cos(pitch),
+  )
+  let len = target ? 5.45 : width < height ? 5 : 4.18
+  for (let a = 0.45; a < len; a += 0.18) {
+    let at = pivot.clone().addScaledVector(dir, a)
+    if (
+      Math.abs(at.x) > 17.1 ||
+      at.z > 25 ||
+      at.z < -33 ||
+      floor(w.blocks, at, 0.16) > at.y - 0.14
+    ) {
+      len = Math.max(0.45, a - 0.14)
+      break
+    }
+  }
+  camDist = Math.min(len, camDist + dt * 6)
+  camera.position.copy(pivot).addScaledVector(dir, camDist)
+  if (
+    !online &&
+    anim < 1.6 &&
+    turnTime === 0 &&
+    !p.run &&
+    !p.swing &&
+    !p.sneak &&
+    !p.vy &&
+    !p.dash
+  ) {
+    const f = (1 - anim / 1.6) ** 3
+    camera.position.y += f * 2.2
+    camera.position.x -= f * 3
+    camera.position.z += f * 1.6
+  } else if (anim < 1.6 && turnTime === 0) turnTime = anim
+
+  if (shake > 0) {
+    camera.position.x += (Math.random() - 0.5) * shake
+    camera.position.y += (Math.random() - 0.5) * shake
+    shake = Math.max(0, shake - dt * 0.96)
+  }
+  camera.lookAt(pivot)
+  camera.updateMatrixWorld()
+}
+function project(a, y) {
+  let u = V(a.x, a.y + y, a.z).project(camera)
+  return {
+    x: ((1 + u.x) * width) / 2,
+    y: ((1 - u.y) * height) / 2,
+    back: u.z > 1 || u.z < -1,
+  }
+}
+function text(x, y, t, color = '#fff', size = 15) {
+  g.font = '800 ' + size + 'px K'
+  g.fillStyle = color
+  g.textAlign = 'center'
+  g.strokeStyle = '#0b0f16bd'
+  g.lineWidth = 3
+  g.strokeText(t, x, y)
+  g.fillText(t, x, y)
+}
+function feedback(e) {
+  if (e.id <= lastEvent) return
+  lastEvent = e.id
+  events.push({ ...e, time: anim })
+  if (e.k === 'swipe') tone(320, 0.13, 0.06, 'triangle')
+  if (e.k === 'dash') tone(140, 0.19, 0.08, 'triangle')
+  if (['counter', 'air', 'silent', 'take'].includes(e.k)) {
+    tone(890, 0.42, 0.15, 'triangle', 320)
+    slow = 0.26
+  }
+  if (e.k === 'hit' || e.k === 'hurt' || e.k === 'quake' || e.k === 'blast') {
+    tone(156, 0.23, 0.22, 'triangle', 29)
+    shake = 0.135
+  }
+  if (e.k === 'hurt' && e.who === uid) {
+    $('flash').style.opacity = 1
+    delay = 0.21
+  }
+}
+function paint() {
+  g.clearRect(0, 0, width, height)
+  let grd = g.createLinearGradient(0, 0, 0, height)
+  grd.addColorStop(0, '#0004')
+  grd.addColorStop(0.23, '#0000')
+  grd.addColorStop(0.74, '#0000')
+  grd.addColorStop(1, '#060913af')
+  g.fillStyle = grd
+  g.fillRect(0, 0, width, height)
+  let goals = []
+  for (let a of w.enemies) {
+    if (!a.hp) continue
+    let h = a.type === 'boss' ? 4 : a.type === 'elite' ? 2.76 : 2.13,
+      pos = project(a, h),
+      d = dist(p, a)
+    if (objective(w.q, a)) goals.push(a)
+    if (pos.back || d > 22) continue
+    let { x, y } = pos,
+      l = a.type === 'boss' ? 114 : clamp(540 / (d + 3), 32, 75)
+    g.fillStyle = '#0a1016df'
+    g.fillRect(x - l / 2, y, l, 5)
+    g.fillStyle = a.wind ? '#ffbf52' : '#ee6555'
+    g.fillRect(x - l / 2, y, (l * a.hp) / a.max, 4)
+    if (a.wind)
+      text(
+        x,
+        y - 10,
+        a.wind < 0.48 ? 'สวนกลับ!' : '!',
+        a.wind < 0.48 ? '#ffe255' : '#ff8958',
+        18,
+      )
+    else if (a.type === 'boss') text(x, y - 8, 'อสูรแกนกลาง', '#ffc499')
+    else if (a.id === lock) text(x, y - 6, '◎', '#fff', 21)
+    else if (a.alert || objective(w.q, a))
+      text(x, y - 7, a.alert ? '!' : '◆', a.alert ? '#ff9351' : '#d5ff66', 14)
+  }
+  for (let a of w.heroes)
+    if (a !== p) {
+      let u = project(a, 2.2)
+      if (!u.back) text(u.x, u.y, a.name, '#78f4ff')
+    }
+  for (let a of w.items)
+    if (!a.done) {
+      goals.push(a)
+      let u = project(a, 1.68)
+      if (!u.back && !(u.x < 300 && u.y < 134))
+        text(u.x, u.y, '◆ ' + Math.round(dist(p, a)) + ' ม.', '#dbff6b')
+    }
+  let near = nearby(p, goals, 150)
+  if (near) {
+    let diff = delta(yaw, angle(p, near)),
+      u = project(near, 1.3)
+    if (u.back || u.x < 20 || u.x > width - 20 || u.y < 0 || u.y > height) {
+      let right = diff > 0
+      text(
+        right ? width - 52 : 52,
+        height * 0.46,
+        (right ? '' : '◀ ') +
+          Math.round(dist(p, near)) +
+          ' ม.' +
+          (right ? ' ▶' : ''),
+        '#d5ff68',
+        16,
+      )
+    }
+  }
+  events = events.filter((e) => anim - e.time < 0.69)
+  for (let e of events) {
+    let f = (anim - e.time) / 0.69,
+      u = project(e, 1.3)
+    if (u.back) continue
+    g.globalAlpha = 1 - f
+    if (e.k === 'pulse' || e.k === 'quake') {
+      let radius = f * width * 0.75
+      g.beginPath()
+      g.ellipse(u.x, u.y + 45, radius, radius * 0.37, 0, 0, Math.PI * 2)
+      g.strokeStyle = e.k === 'pulse' ? '#8affec' : '#ff5454'
+      g.lineWidth = 7
+      g.stroke()
+    }
+    if (e.k !== 'swipe' && e.k !== 'dash') {
+      let label = {
+        counter: 'สวนกลับ',
+        air: 'จู่โจมกลางอากาศ',
+        silent: 'ลอบจู่โจม',
+        take: 'เก็บแล้ว',
+      }[e.k]
+      let color = e.k === 'hurt' ? '#ff7363' : label ? '#d9ff73' : '#ffe3ad'
+      text(u.x, u.y - 44 - 66 * f, label || String(e.v || ''), color, 22)
+      g.fillStyle = color
+      for (let j = 0; j < 12; j++)
+        g.fillRect(
+          u.x + Math.cos(j * 4) * f * 70,
+          u.y + Math.sin(j * 4) * f * 75 + f * f * 40,
+          4,
+          4,
+        )
+    }
+    g.globalAlpha = 1
+  }
+  $('health').style.width = (p.hp / p.max) * 100 + '%'
+  $('energy').style.width = p.energy + '%'
+  $('hp').textContent = p.hp + ' / ' + p.max
+  $('stance').textContent =
+    p.energy >= 100
+      ? 'พลังแกนพร้อม'
+      : p.sneak
+        ? 'ย่อง'
+        : p.guard
+          ? 'ตั้งรับ'
+          : lock
+            ? 'ล็อกเป้า'
+            : ''
+  $('goal').textContent =
+    names[w.q.kind] + '　' + Math.min(w.n, w.q.count) + ' / ' + w.q.count
+  let opt = special(w, p)
+  $('tip').textContent = !p.hp
+    ? 'กำลังฟื้นตัว…'
+    : opt
+      ? (mobile ? 'ใช้' : '[F]') +
+        '  ' +
+        { silent: 'ลอบจู่โจม', air: 'โจมตีจากด้านบน', take: names[w.q.kind] }[
+          opt.kind
+        ]
+      : p.climb
+        ? 'ปีนขึ้น'
+        : anim < 5 && ch === 0
+          ? mobile
+            ? 'ย่องเข้าใกล้ด้านหลัง แล้วแตะ ใช้'
+            : 'กด C เพื่อย่องเข้าด้านหลัง แล้วกด F'
+          : ''
+}
+function frame(now) {
+  requestAnimationFrame(frame)
+  let dt = clamp((now - last) / 1000, 0, 0.1)
+  last = now
+  if (!playing || (!online && menu) || !p) return
+  anim += dt
+  delay -= dt
+  if (delay <= 0) $('flash').style.opacity = 0
+  if (!online) {
+    acc += dt * (slow > 0 ? 0.32 : 1)
+    slow -= dt
+    while (acc >= 1 / 60) {
+      step(w, { [uid]: controls() }, 1 / 60)
+      acc -= 1 / 60
+    }
+  }
+  for (let e of w.events) feedback(e)
+  let chars = [...w.heroes, ...w.enemies]
+  for (let [id, o] of actors)
+    if (!chars.some((a) => a.id === id)) {
+      o.remove()
+      actors.delete(id)
+    }
+  chars.forEach((a, i) => {
+    if (!actors.has(a.id))
+      actors.set(a.id, buildActor(scene, a, a === p ? 0 : i + 1))
+    actors.get(a.id).pose(a, anim, dt, w.blocks)
+  })
+  updateCamera(dt)
+  animateStage(anim, camera)
+  if (mobile && renderer.shadowMap.needsUpdate)
+    for (let o of actors.values())
+      o.root.traverse((m) => (m.castShadow = false))
+  renderer.render(scene, camera)
+  paint()
+  if (w.over && !ending && w.age > 0.86) finish()
+}
