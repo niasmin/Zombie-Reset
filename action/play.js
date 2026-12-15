@@ -31,10 +31,15 @@ const names = {
   box: 'เก็บเสบียง',
   crystal: 'เก็บผลึกพลัง',
 }
+const pages = document.documentElement.hasAttribute('data-pages')
+const repoURL = 'https://github.com/niasmin/Zombie-Reset'
+const movieURL = repoURL + '/releases/download/v1.0.0/story.mp4'
 const propsReady = loadProps()
 $('solo').textContent = 'กำลังโหลดฉาก…'
 $('coop').disabled = true
-const story = await fetch('/quests.json').then((r) => r.json())
+const story = await fetch(pages ? './quests.json' : '/quests.json').then((r) =>
+  r.json(),
+)
 const briefs = [
   'พวกเขาทิ้งคุณไว้บนถนนที่เต็มไปด้วยซอมบี้ ย่องเข้าข้างหลังตัวแรกแล้วฝ่าวงล้อมออกจากเขตกักกัน',
   'ตามหาลังอาหารให้ค่ายผู้รอดชีวิต ปีนจากลังเตี้ยไปบนรถเพื่อเข้าถึงเสบียงที่ซ่อนอยู่',
@@ -236,7 +241,7 @@ overlay.oncancel = (e) => {
   if ($('close')) resume()
 }
 function home() {
-  location.href = '/action'
+  location.href = pages ? './' : '/action'
 }
 $('select').onclick = () => {
   popup(
@@ -300,6 +305,10 @@ function video(full = false) {
     let q = story[ch],
       start = full === 'ending' ? q.end - 20 : q.start,
       stop = full ? q.end : Math.min(q.end, q.start + 13)
+    if (pages && full !== true) {
+      start = 0
+      stop = full === 'ending' ? 20 : 13
+    }
     $('cinema').hidden = false
     $('clip').textContent = 'CHAPTER ' + pad(ch + 1) + '　/　' + q.title
     $('skip').textContent = full ? 'กลับสู่เกม　›' : 'ข้ามฉาก　›'
@@ -318,7 +327,11 @@ function video(full = false) {
     }
     film.controls = full === true
     film.muted = !audioOn
-    film.src = '/story.mp4#t=' + start
+    film.src = pages
+      ? full === true
+        ? movieURL + '#t=' + start
+        : './clips/' + (full === 'ending' ? 'ending' : ch + 1) + '.mp4'
+      : '/story.mp4#t=' + start
     film.play().catch(() => {
       if (film.hasAttribute('src')) film.controls = true
     })
@@ -346,6 +359,13 @@ function init() {
     resize()
     return true
   } catch {
+    if (pages) {
+      popup(
+        'ต้องใช้ WebGL 2',
+        '<p>เปิดการเร่งกราฟิกในเบราว์เซอร์ หรือลองใช้ Chrome หรือ Edge รุ่นล่าสุดบนเครื่องที่รองรับ WebGL 2</p>',
+      )
+      return false
+    }
     popup(
       'อุปกรณ์ไม่รองรับ WebGL 2',
       '<p>ลองเปิดการเร่งกราฟิกในเบราว์เซอร์ หรือกลับไปเล่นโหมด 2D</p><a href="/">กลับหน้าหลัก</a>',
@@ -450,6 +470,15 @@ $('coop').disabled = false
 $('solo').disabled = false
 $('solo').onclick = () => solo()
 $('coop').onclick = () => {
+  if (pages) {
+    popup(
+      'เล่นกับเพื่อน',
+      '<p>หน้านี้เล่นเดี่ยวได้ครบ 20 บท หากต้องการเล่นร่วมกัน ให้เปิดเกมด้วย Node.js 24 บนคอมพิวเตอร์หนึ่งเครื่อง แล้วให้เพื่อนเข้าผ่าน Wi-Fi เดียวกัน</p><a class="prime wide" href="' +
+        repoURL +
+        '#readme" target="_blank" rel="noopener">ดูวิธีเปิดเซิร์ฟเวอร์</a>',
+    )
+    return
+  }
   popup(
     'ร่วมทีมออนไลน์',
     '<p>เพื่อนใช้รหัสเดียวกันบนเซิร์ฟเวอร์เดียวกันได้สูงสุด 4 คน คนแรกเลือกบท ทุกคนเริ่มเล่นทันทีโดยไม่รอคัตซีน</p><input id="nick" maxlength="14" placeholder="ชื่อในเกม"><input id="code" class="wide" maxlength="10" placeholder="รหัสห้อง 4–10 ตัว" value="' +

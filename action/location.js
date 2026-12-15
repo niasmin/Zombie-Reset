@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from './loaders/GLTFLoader.js'
 import { box, group, mesh, shadow, tube, V, seeded } from './art.js'
-const source = '/action/assets/',
+const source = new URL('./assets/', import.meta.url).href,
   textures = new Map(),
   props = new Map()
 export function surface(file, color = true) {
