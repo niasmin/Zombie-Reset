@@ -1,0 +1,8 @@
+node_modules/
+*.sqlite*
+*.db
+.env*
+*.mp4
+*.zip
+*.log
+.DS_Store

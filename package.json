@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "name": "reset-online",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.cjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

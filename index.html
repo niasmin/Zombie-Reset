@@ -1,0 +1,19 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><link rel="icon" href="data:,"><title>RESET ONLINE • รีเซ็ตวันสิ้นโลก</title><link rel="stylesheet" href="style.css"><link rel="preload" href="bold.ttf" as="font" crossorigin></head>
+<body><div id="lobby">
+<header><div class="brand"><svg width="44" height="44" viewBox="0 0 48 48" fill="currentColor"><path d="M3 15 12 4h33L31 24H20l8-11H14L3 28zm15 3h7L10 43H0zm0 10h14l11 15H30z"/></svg><div>RESET<span>ONLINE</span></div></div><div class="row"><button class="round" id="audio" aria-label="เสียง"></button><button class="round" id="full" data-ic="full" aria-label="เต็มหน้าจอ"></button></div></header>
+<article>
+<div class="eyebrow"><i></i> SURVIVAL MMORPG</div>
+<h1>รีเซ็ต<br><em>วันสิ้นโลก</em></h1>
+<p>ปลุกพลังในตัวคุณ รวมทีมผู้รอดชีวิต<br>แล้วทวงคืนเมืองจากฝูงซอมบี้</p>
+<div class="row"><button class="prime" id="start"><span data-ic="play"></span><span id="startText">เริ่มเกม</span><span class="stripes"></span></button><button id="story"><span data-ic="book"></span>เนื้อเรื่อง</button></div>
+</article>
+<footer><div class="row"><span class="dot"></span> เซิร์ฟเวอร์ 01 <span class="sep"></span> <span class="muted">เขตผู้รอดชีวิต</span></div><a href="https://github.com/niasmin/Zombie-Reset/releases/download/v1.0.0/ResetOnline.zip" download id="download"><span data-ic="download"></span> ดาวน์โหลดเกม</a></footer>
+</div>
+<div id="world" hidden><canvas id="field"></canvas>
+<div class="hud" id="stats"></div><div class="hud" id="tools"><button id="team" title="ปาร์ตี้" data-ic="team"></button><button id="bag" title="กระเป๋า" data-ic="bag"></button><button id="menu" title="เมนู" data-ic="menu"></button></div>
+<button class="hud" id="quest"></button><button class="hud" id="where"></button>
+<div class="hud" id="feed"></div><form class="hud" id="chat"><input id="say" placeholder="แชตโลก  [Enter]" maxlength="100" autocomplete="off"><button data-ic="send" aria-label="ส่ง"></button></form>
+<div class="hud" id="skills"></div>
+<div id="stick" hidden><i></i></div><div id="toast" hidden></div></div>
+<dialog id="modal"></dialog>
+<script src="game.js"></script></body></html>
