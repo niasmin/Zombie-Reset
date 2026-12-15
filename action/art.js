@@ -114,7 +114,15 @@ export function loft(p, c, rows, n = 10) {
   return mesh(p, g, c)
 }
 // Collapse static parts to a single draw per surface type.
-export function batch(g, cast = true) {
+export function batch(g, cast = true, map = null) {
+  const shaded = map
+    ? new T.MeshStandardMaterial({
+        map,
+        vertexColors: true,
+        roughness: 0.88,
+        side: T.DoubleSide,
+      })
+    : solid
   g.updateWorldMatrix(true, true)
   let inverse = g.matrixWorld.clone().invert(),
     groups = new Map(),
@@ -128,7 +136,21 @@ export function batch(g, cast = true) {
       arr = new Float32Array(count * 3)
     for (let i = 0; i < count; i++) o.material.color.toArray(arr, 3 * i)
     geo.setAttribute('color', new T.BufferAttribute(arr, 3))
-    let mat = o.material.isMeshBasicMaterial ? glow : solid
+    let mat = o.material.isMeshBasicMaterial ? glow : shaded
+    if (map && mat === shaded) {
+      let pa = geo.attributes.position,
+        na = geo.attributes.normal,
+        uv = new Float32Array(count * 2)
+      for (let i = 0; i < count; i++) {
+        let x = pa.getX(i),
+          y = pa.getY(i),
+          z = pa.getZ(i)
+        uv[i * 2] = (Math.abs(na.getX(i)) > 0.64 ? z : x) * 0.32
+        uv[i * 2 + 1] = (Math.abs(na.getY(i)) > 0.64 ? z : y) * 0.32
+        for (let k = 0; k < 3; k++) arr[i * 3 + k] *= 2.25
+      }
+      geo.setAttribute('uv', new T.BufferAttribute(uv, 2))
+    }
     if (!groups.has(mat)) groups.set(mat, [])
     groups.get(mat).push(geo)
     todo.push(o)
@@ -136,8 +158,8 @@ export function batch(g, cast = true) {
   for (let o of todo) o.removeFromParent()
   for (let [mat, list] of groups) {
     let m = mesh(g, mergeGeometries(list), mat)
-    m.castShadow = cast && mat === solid
-    m.receiveShadow = mat === solid
+    m.castShadow = cast && mat === shaded
+    m.receiveShadow = mat === shaded
     for (let geo of list) geo.dispose()
   }
 }

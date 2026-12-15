@@ -4,7 +4,7 @@
     "ws": "^8.23.2"
   },
   "name": "reset-online",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "scripts": {
     "start": "node server.cjs",
     "test": "node test/action.cjs"

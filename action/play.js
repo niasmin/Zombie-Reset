@@ -1,3 +1,4 @@
+import { loadProps } from './location.js'
 import * as T from 'three'
 import {
   world,
@@ -30,6 +31,9 @@ const names = {
   box: 'เก็บเสบียง',
   crystal: 'เก็บผลึกพลัง',
 }
+const propsReady = loadProps()
+$('solo').textContent = 'กำลังโหลดฉาก…'
+$('coop').disabled = true
 const story = await fetch('/quests.json').then((r) => r.json())
 const briefs = [
   'พวกเขาทิ้งคุณไว้บนถนนที่เต็มไปด้วยซอมบี้ ย่องเข้าข้างหลังตัวแรกแล้วฝ่าวงล้อมออกจากเขตกักกัน',
@@ -78,7 +82,7 @@ let loopStarted = false,
   lastEvent = 0,
   lock = '',
   yaw = 0,
-  pitch = 0.18,
+  pitch = 0.135,
   camDist = 4.1,
   shake = 0,
   delay = 0,
@@ -87,6 +91,7 @@ let loopStarted = false,
   turnTime = 0,
   slow = 0,
   anim = 0
+$('controls').classList.remove('quiet')
 let input = {},
   queue = [],
   stick = { x: 0, y: 0 },
@@ -108,10 +113,85 @@ function tone(freq = 240, time = 0.2, vol = 0.09, wave = 'sine', end = 50) {
   o.start()
   o.stop(ac.currentTime + time)
 }
+// The environmental bed and contact sounds are generated locally.
+let bed,
+  ambience,
+  filter,
+  noise,
+  soundLevel,
+  lastFeet,
+  steps = 0,
+  airborne = false
+function initBeds() {
+  if (!ac || noise) return
+  noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate)
+  let data = noise.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  bed = ac.createBufferSource()
+  bed.buffer = noise
+  bed.loop = true
+  ambience = ac.createGain()
+  ambience.gain.value = 0
+  filter = ac.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.frequency.value = 1050
+  filter.Q.value = 0.36
+  bed.connect(filter).connect(ambience).connect(ac.destination)
+  bed.start()
+}
+function burst(freq, volume, span, offset = 0, pan = 0) {
+  if (!noise || !audioOn || !ac) return
+  const n = ac.createBufferSource(),
+    b = ac.createBiquadFilter(),
+    gain = ac.createGain(),
+    position = ac.createStereoPanner(),
+    start = ac.currentTime + offset
+  n.buffer = noise
+  b.type = 'lowpass'
+  b.frequency.setValueAtTime(freq, start)
+  b.frequency.exponentialRampToValueAtTime(freq * 0.26, start + span)
+  gain.gain.setValueAtTime(0.00001, start)
+  gain.gain.linearRampToValueAtTime(volume, start + 0.009)
+  gain.gain.exponentialRampToValueAtTime(0.00001, start + span)
+  position.pan.value = pan
+  n.connect(b).connect(gain).connect(position).connect(ac.destination)
+  n.start(start, Math.random() * 2, span)
+}
+function footsteps() {
+  if (!ambience) return
+  let on = audioOn && playing && !menu && !document.hidden && !w?.over
+  if (on !== soundLevel) {
+    soundLevel = on
+    ambience.gain.setTargetAtTime(on ? 0.046 : 0, ac.currentTime, 0.14)
+  }
+  if (!on || !p || !p.hp) {
+    lastFeet = null
+    return
+  }
+  const steel = (w.ch >= 10 && w.ch !== 14 && w.ch !== 19) || p.y > 0.6
+  filter.frequency.setTargetAtTime(
+    steel ? 110 : 900 + Math.sin(anim * 0.66) * 130,
+    ac.currentTime,
+    0.17,
+  )
+  const air = p.vy !== 0 || !!p.climb
+  if (lastFeet && !air && !p.dash) steps += Math.min(0.69, dist(lastFeet, p))
+  if (!air && (airborne || steps >= (p.sneak ? 0.74 : 1.46))) {
+    const f = airborne ? 1.7 : p.sneak ? 0.42 : 1
+    burst(210 + 55 * Math.random(), 0.62 * f, 0.14)
+    burst(steel ? 1660 : 2520, 0.14 * f, 0.16, 0.018)
+    if (!steel) burst(5110, 0.047 * f, 0.21, 0.064)
+    steps = 0
+  }
+  lastFeet = { x: p.x, z: p.z }
+  airborne = air
+}
+
 function wake() {
   try {
     ac ??= new AudioContext()
     ac.resume()
+    initBeds()
   } catch {}
 }
 function choose(i) {
@@ -259,9 +339,9 @@ function init() {
       /SwiftShader|llvmpipe/i.test(
         gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
       )
-    renderer.shadowMap.enabled = !software
+    renderer.shadowMap.enabled = true
     renderer.shadowMap.type = T.PCFShadowMap
-    renderer.shadowMap.autoUpdate = !mobile
+    renderer.shadowMap.autoUpdate = !mobile && !software
     camera = new T.PerspectiveCamera(58, 1, 0.06, 225)
     resize()
     return true
@@ -300,12 +380,23 @@ function setup() {
   if (scene) {
     let disposed = new Set()
     scene.traverse((o) => {
+      if (o.isLight) o.shadow?.dispose()
       if (!o.isMesh && !o.isPoints) return
       if (!disposed.has(o.geometry)) {
         o.geometry.dispose()
         disposed.add(o.geometry)
       }
-      if (o.material?.map) o.material.map.dispose()
+      for (const map of [
+        o.material?.map,
+        o.material?.normalMap,
+        o.material?.aoMap,
+        o.material?.metalnessMap,
+        o.material?.roughnessMap,
+      ])
+        if (map && !disposed.has(map)) {
+          map.dispose()
+          disposed.add(map)
+        }
       o.material?.dispose()
     })
   }
@@ -314,11 +405,12 @@ function setup() {
   animateStage = stage(scene, w)
   renderer.shadowMap.needsUpdate = true
   yaw = 0
-  pitch = 0.18
+  pitch = 0.135
   lock = ''
   lastEvent = 0
   events = []
   anim = 0
+  $('controls').classList.remove('quiet')
   acc = 0
   camDist = 4.1
   delay = 0
@@ -352,6 +444,9 @@ async function solo(cut = true) {
   w.heroes.push(p)
   setup()
 }
+await propsReady
+$('solo').textContent = '▶　เริ่มภารกิจ'
+$('coop').disabled = false
 $('solo').disabled = false
 $('solo').onclick = () => solo()
 $('coop').onclick = () => {
@@ -583,10 +678,10 @@ function updateCamera(dt) {
   }
   if (!lock && anim - turnTime > 1.2 && p.swing && p.combo)
     yaw += delta(yaw, p.yaw) * dt * 5
-  let shoulder = width < height ? 0.41 : 0.73
+  let shoulder = width < height ? 0.43 : 0.85
   let pivot = V(
     p.x + shoulder * Math.cos(yaw),
-    p.y + (p.sneak ? 1.13 : 1.48),
+    p.y + (p.sneak ? 1.04 : 1.31),
     p.z + shoulder * Math.sin(yaw),
   )
   let dir = V(
@@ -594,7 +689,7 @@ function updateCamera(dt) {
     Math.sin(pitch),
     Math.cos(yaw) * Math.cos(pitch),
   )
-  let len = target ? 5.45 : width < height ? 5 : 4.18
+  let len = target ? 4.7 : width < height ? 4.45 : 3.54
   for (let a = 0.45; a < len; a += 0.18) {
     let at = pivot.clone().addScaledVector(dir, a)
     if (
@@ -619,7 +714,7 @@ function updateCamera(dt) {
     !p.vy &&
     !p.dash
   ) {
-    const f = (1 - anim / 1.6) ** 3
+    const f = (1 - anim / 1.6) ** 4
     camera.position.y += f * 2.2
     camera.position.x -= f * 3
     camera.position.z += f * 1.6
@@ -630,6 +725,12 @@ function updateCamera(dt) {
     camera.position.y += (Math.random() - 0.5) * shake
     shake = Math.max(0, shake - dt * 0.96)
   }
+  const sway = (p.run || 0) * (p.sneak ? 0.012 : 0.022)
+  camera.position.y += sway * Math.sin(anim * 25)
+  camera.position.addScaledVector(
+    V(Math.cos(yaw), 0, Math.sin(yaw)),
+    sway * Math.sin(anim * 12.5),
+  )
   camera.lookAt(pivot)
   camera.updateMatrixWorld()
 }
@@ -654,14 +755,16 @@ function feedback(e) {
   if (e.id <= lastEvent) return
   lastEvent = e.id
   events.push({ ...e, time: anim })
-  if (e.k === 'swipe') tone(320, 0.13, 0.06, 'triangle')
-  if (e.k === 'dash') tone(140, 0.19, 0.08, 'triangle')
+  if (e.k === 'swipe') burst(1570, 0.32, 0.21)
+  if (e.k === 'dash') burst(740, 0.44, 0.33)
   if (['counter', 'air', 'silent', 'take'].includes(e.k)) {
     tone(890, 0.42, 0.15, 'triangle', 320)
     slow = 0.26
   }
   if (e.k === 'hit' || e.k === 'hurt' || e.k === 'quake' || e.k === 'blast') {
-    tone(156, 0.23, 0.22, 'triangle', 29)
+    tone(130, 0.18, 0.21, 'sine', 36)
+    burst(655, 0.66, 0.17)
+    burst(2420, 0.16, 0.12, 0.04)
     shake = 0.135
   }
   if (e.k === 'hurt' && e.who === uid) {
@@ -685,13 +788,15 @@ function paint() {
       pos = project(a, h),
       d = dist(p, a)
     if (objective(w.q, a)) goals.push(a)
-    if (pos.back || d > 22) continue
+    if (pos.back || d > 21 || (pos.y < 128 && pos.x < 285)) continue
     let { x, y } = pos,
       l = a.type === 'boss' ? 114 : clamp(540 / (d + 3), 32, 75)
-    g.fillStyle = '#0a1016df'
-    g.fillRect(x - l / 2, y, l, 5)
-    g.fillStyle = a.wind ? '#ffbf52' : '#ee6555'
-    g.fillRect(x - l / 2, y, (l * a.hp) / a.max, 4)
+    if (a.alert || a.hp < a.max || a.id === lock || a.type === 'boss') {
+      g.fillStyle = '#0a1016df'
+      g.fillRect(x - l / 2, y, l, 5)
+      g.fillStyle = a.wind ? '#ffbf52' : '#ee6555'
+      g.fillRect(x - l / 2, y, (l * a.hp) / a.max, 4)
+    }
     if (a.wind)
       text(
         x,
@@ -702,7 +807,7 @@ function paint() {
       )
     else if (a.type === 'boss') text(x, y - 8, 'อสูรแกนกลาง', '#ffc499')
     else if (a.id === lock) text(x, y - 6, '◎', '#fff', 21)
-    else if (a.alert || objective(w.q, a))
+    else if (a.alert || (objective(w.q, a) && d < 12))
       text(x, y - 7, a.alert ? '!' : '◆', a.alert ? '#ff9351' : '#d5ff66', 14)
   }
   for (let a of w.heroes)
@@ -803,10 +908,12 @@ function paint() {
 }
 function frame(now) {
   requestAnimationFrame(frame)
-  let dt = clamp((now - last) / 1000, 0, 0.1)
+  let dt = clamp((now - last) / 1000, 0, 0.14)
   last = now
+  footsteps()
   if (!playing || (!online && menu) || !p) return
   anim += dt
+  if (anim > 8) $('controls').classList.add('quiet')
   delay -= dt
   if (delay <= 0) $('flash').style.opacity = 0
   if (!online) {
@@ -831,7 +938,7 @@ function frame(now) {
   })
   updateCamera(dt)
   animateStage(anim, camera)
-  if (mobile && renderer.shadowMap.needsUpdate)
+  if ((mobile || software) && renderer.shadowMap.needsUpdate)
     for (let o of actors.values())
       o.root.traverse((m) => (m.castShadow = false))
   renderer.render(scene, camera)

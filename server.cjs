@@ -142,7 +142,12 @@ const files={'/':'index.html','/action':'action/play.html',
  '/action/three.js':'node_modules/three/build/three.module.min.js',
  '/action/three.core.min.js':'node_modules/three/build/three.core.min.js',
  '/action/merge.js':'node_modules/three/examples/jsm/utils/BufferGeometryUtils.js'}
-for(let f of ['art.js','actor.js','world.js','sim.mjs','play.css','play.js','dusk.png'])files['/action/'+f]='action/'+f
+files['/action/loaders/GLTFLoader.js']='node_modules/three/examples/jsm/loaders/GLTFLoader.js'
+files['/action/utils/BufferGeometryUtils.js']=files['/action/merge.js']
+for(const asset of fs.readdirSync('action/assets')){
+ if(/^[\w-]+\.(png|jpg|glb)$/.test(asset))files['/action/assets/'+asset]='action/assets/'+asset
+}
+for(let f of ['location.js','art.js','actor.js','world.js','sim.mjs','play.css','play.js','dusk.png'])files['/action/'+f]='action/'+f
 for(let f of ['cover.png','street.png','lab.png','regular.ttf','bold.ttf','style.css','game.js','quests.json','story.mp4'])files['/'+f]=f
 if(process.env.RESET_DOWNLOAD_DIR){
  for(const name of ['ResetAction.zip','ResetOnline.zip','Reset.zip']){
@@ -162,7 +167,7 @@ const server=http.createServer(async(q,r)=>{
  let n=fs.statSync(f).size,m=/bytes=(\d+)-(\d*)/.exec(q.headers.range||''),start=m?+m[1]:0,end=m&&m[2]?Math.min(n-1,+m[2]):n-1
  if(start>end){r.writeHead(416);return r.end()}
  if(m)r.setHeader('Content-Range','bytes '+start+'-'+end+'/'+n)
- let mime={mjs:'text/javascript',mp4:'video/mp4',html:'text/html; charset=utf-8',zip:'application/zip',js:'text/javascript',css:'text/css',ttf:'font/ttf',json:'application/json',png:'image/png'}
+ let mime={glb:'model/gltf-binary',jpg:'image/jpeg',mjs:'text/javascript',mp4:'video/mp4',html:'text/html; charset=utf-8',zip:'application/zip',js:'text/javascript',css:'text/css',ttf:'font/ttf',json:'application/json',png:'image/png'}
  r.writeHead(m?206:200,{'Content-Type':mime[f.split('.').pop()],'Content-Length':end-start+1,'Accept-Ranges':'bytes','Cache-Control':'no-cache'})
  if(q.method==='HEAD')return r.end()
  let stream=fs.createReadStream(f,{start,end});stream.pipe(r);r.on('close',()=>stream.destroy())

@@ -362,3 +362,44 @@ dialog input {
 #cinema {
   z-index: 5;
 }
+#controls {
+  transition: opacity 1s;
+}
+#controls.quiet {
+  opacity: 0.15;
+}
+#controls.quiet:hover {
+  opacity: 1;
+}
+#tip {
+  bottom: 17%;
+  font-size: 16px;
+  letter-spacing: 0.15px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #05090de0 15%,
+    #05090de0 85%,
+    transparent
+  );
+  border: 0;
+  padding: 8px 38px;
+}
+#begin button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+@media (max-width: 840px) {
+  #tip {
+    bottom: 34%;
+    padding: 6px 13px;
+    font-size: 14px;
+  }
+}
+@media (min-width: 841px) {
+  #tip {
+    bottom: 21%;
+    font-size: 15px;
+    left: 55%;
+  }
+}

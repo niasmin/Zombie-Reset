@@ -12,53 +12,7 @@ import {
   seeded,
 } from './art.js'
 const PI = Math.PI
-function roadTexture(lab, r) {
-  return texture(1024, 1024, (c, w, h) => {
-    c.fillStyle = lab ? '#536071' : '#696566'
-    c.fillRect(0, 0, w, h)
-    for (let i = 0; i < 900; i++) {
-      let x = w * r(),
-        y = h * r(),
-        s = r() * 110
-      let g = c.createRadialGradient(x, y, 0, x, y, s)
-      g.addColorStop(0, i % 2 ? '#0c101a2b' : '#d5caba22')
-      g.addColorStop(1, 'transparent')
-      c.fillStyle = g
-      c.fillRect(x - s, y - s, s * 2, s * 2)
-    }
-    if (lab)
-      for (let i = 0; i < 4; i++)
-        for (let j = 0; j < 4; j++) {
-          c.strokeStyle = '#1b2232'
-          c.lineWidth = 4
-          c.strokeRect(i * 256, j * 256, 256, 256)
-          c.strokeStyle = '#cad8e2'
-          c.lineWidth = 1
-          c.strokeRect(i * 256 + 4, j * 256 + 4, 248, 248)
-        }
-    else
-      for (let i = 0; i < 58; i++) {
-        let x = w * r(),
-          y = h * r()
-        for (let j = 0; j < 13; j++) {
-          c.strokeStyle = '#2c2527a1'
-          c.lineWidth = r() * 3
-          c.beginPath()
-          c.moveTo(x, y)
-          x += r() * 30 - 12
-          y += r() * 36 - 16
-          c.lineTo(x, y)
-          c.stroke()
-        }
-      }
-    let a = c.getImageData(0, 0, w, h)
-    for (let i = 0; i < a.data.length; i += 4) {
-      let q = (r() - 0.5) * 39
-      for (let j = 0; j < 3; j++) a.data[i + j] += q
-    }
-    c.putImageData(a, 0, 0)
-  })
-}
+import { ruin, pavement, surface, avenue, shower, yard } from './location.js'
 function sign(parent, s, x, y, z, w, h, yaw, col) {
   let map = texture(512, 128, (c, w, h) => {
     c.fillStyle = '#17252a'
@@ -70,6 +24,11 @@ function sign(parent, s, x, y, z, w, h, yaw, col) {
     c.textAlign = 'center'
     c.font = 'bold 65px sans-serif'
     c.fillText(s, 256, 87, 480)
+    let pat = seeded(24)
+    for (let j = 0; j < 2400; j++) {
+      c.fillStyle = j % 3 ? '#251e1a56' : '#af856126'
+      c.fillRect(pat() * w, pat() * h, pat() * 5, pat() ** 10 * 42 + 0.55)
+    }
   })
   let o = mesh(
     parent,
@@ -86,10 +45,10 @@ export function stage(scene, w) {
     r = seeded(w.ch + 101),
     amber = lab ? '!#8fcdff' : '!#ffbf65'
   scene.background = new T.Color(lab ? 0x1d2a43 : 0xf8b779)
-  scene.fog = new T.FogExp2(lab ? 0x283455 : 0xeeb282, lab ? 0.03 : 0.021)
+  scene.fog = new T.FogExp2(lab ? 0x283455 : 0xb8ae9e, lab ? 0.035 : 0.024)
   let sky
   if (!lab) {
-    let map = new T.TextureLoader().load('/action/dusk.png')
+    let map = surface('storm.png')
     map.colorSpace = T.SRGBColorSpace
     map.wrapS = T.MirroredRepeatWrapping
     map.repeat.x = 2
@@ -101,17 +60,24 @@ export function stage(scene, w) {
       17,
       0,
     )
-    sky.rotation.y = 1.57
+    sky.rotation.y = 1.922
   }
   scene.add(
     new T.HemisphereLight(
-      lab ? 0xb7eaff : 0xfff2df,
-      lab ? 0x7562ca : 0xaaa1b9,
-      lab ? 1.48 : 1.56,
+      lab ? 0xb7eaff : 0xb5c8df,
+      lab ? 0x7562ca : 0x908377,
+      lab ? 2.04 : 1.36,
     ),
   )
-  let sun = new T.DirectionalLight(lab ? 0x78baff : 0xffcf8f, lab ? 2.1 : 3.25)
-  sun.position.set(12, 22, -26)
+  let sun = new T.DirectionalLight(lab ? 0x78baff : 0xffe2b3, lab ? 2.84 : 4.15)
+  if (lab) {
+    sun.position.set(-8, 36, -19)
+    const cold = new T.PointLight(0x6ccfff, 174, 19, 1.8)
+    cold.position.set(2, 5, 10)
+    const warm = new T.PointLight(0xf08059, 153, 21, 1.8)
+    warm.position.set(-4, 5, -13)
+    scene.add(cold, warm)
+  } else sun.position.set(9, 19, -38)
   sun.castShadow = true
   Object.assign(sun.shadow.camera, {
     left: -31,
@@ -125,32 +91,38 @@ export function stage(scene, w) {
   sun.shadow.normalBias = 0.035
   sun.shadow.bias = -0.00035
   scene.add(sun, sun.target)
-  let rim = new T.DirectionalLight(lab ? 0xf883ff : 0xaed4ff, 0.85)
+  let rim = new T.DirectionalLight(lab ? 0xf883ff : 0xb1c6ce, 0.7)
   rim.position.set(-11, 8, 3)
   scene.add(rim)
   let staticWorld = group(scene),
-    road = roadTexture(lab, r)
-  road.wrapS = road.wrapT = T.RepeatWrapping
-  road.repeat.set(4, 7)
-  let ground = mesh(
-    scene,
-    new T.PlaneGeometry(48, 84),
-    new T.MeshStandardMaterial({ map: road, roughness: 0.86 }),
-    0,
-    0,
-    -4,
-  )
+    road = pavement(lab),
+    rain = shower(scene, lab, w)
+  if (!lab) {
+    const gravel = new T.MeshStandardMaterial({
+      map: surface('rubble_Diffuse.jpg'),
+      color: 0x81796e,
+    })
+    const rock = new T.IcosahedronGeometry(1, 0)
+    const piles = new T.InstancedMesh(rock, gravel, 390)
+    const mat = new T.Object3D(),
+      rr = seeded(11)
+    for (let i = 0; i < 390; i++) {
+      const side = i % 2 ? -1 : 1
+      mat.position.set(side * (14 + rr() * 3), -0.084, rr() * 54 - 31)
+      mat.rotation.set(rr() * 0.4, rr() * 5, 0.26 * side)
+      mat.scale.set(0.3 + rr() * 0.8, 0.14 + rr() * 0.56, 0.4 + rr() * 0.89)
+      mat.updateMatrix()
+      piles.setMatrixAt(i, mat.matrix)
+    }
+    piles.castShadow = true
+    piles.receiveShadow = true
+    scene.add(piles)
+  }
+  let ground = mesh(scene, new T.PlaneGeometry(48, 84), road, 0, 0, -4)
   ground.rotation.x = -PI / 2
   ground.receiveShadow = true
   let m = staticWorld
-  for (let z = -33; z <= 26; z += 4) {
-    for (let x of [-0.16, 0.16])
-      box(m, lab ? '#639fb9' : '#c58e47', x, 0.008, z, 0.1, 0.009, 3.88)
-    for (let s of [-1, 1]) box(m, '#c6bfb0', s * 5, 0.007, z, 0.13, 0.009, 2)
-  }
-  for (let z of [-15, 4])
-    for (let i = -7; i <= 7; i++)
-      box(m, '#aaa69c', i * 0.91, 0.012, z, 0.57, 0.009, 2.48)
+  avenue(scene, w, lab)
   for (let i = 0; i < 475; i++) {
     let x = (r() - 0.5) * 33,
       z = r() * 57 - 32,
@@ -172,7 +144,7 @@ export function stage(scene, w) {
   // Building fronts, shattered panes, raised balconies and utility lines.
   for (let side of [-1, 1]) {
     for (let i = 0; i < 9; i++) {
-      let h = lab ? 13 : 10 + Math.floor(r() * 6) * 3.3,
+      let h = lab ? 13 : 12 + Math.floor(r() * 2.7) * 12,
         z = i * 10 - 44
       let b = group(m, side * (18 + r()), 0, z)
       b.rotation.y = (-side * PI) / 2
@@ -186,6 +158,10 @@ export function stage(scene, w) {
         h,
         9,
       )
+      if (!lab) {
+        ruin(b, h, r)
+        continue
+      }
       for (let y = 2; y < h - 0.8; y += 3.36) {
         box(b, '#414049', 0, y + 1.41, 0.14, 10, 0.16, 0.49)
         for (let j = -1; j <= 1; j++) {
@@ -230,18 +206,7 @@ export function stage(scene, w) {
         0,
         lab ? '#86dcff' : '#f3ce85',
       )
-      if (!lab) {
-        for (let j = 0; j < 12; j++) {
-          let x = r() * 10 - 5,
-            y = h + r() * 2.1
-          box(b, '#393842', x, y, -r() * 4, 0.081, r() * 6, 0.081)
-        }
-        for (let j = 0; j < 18; j++) {
-          let x = r() * 9 - 4.5,
-            y = r() * h
-          stone(b, '#39432e', x, y, 0.57, 0.54, 1.83, 0.53)
-        }
-      } else {
+      {
         for (let x of [-4, 4]) {
           tube(b, '#365476', V(x, 0, 1), V(x, h, 1), 0.48, 0.48, 10)
           box(b, '!#8cdafa', x, h / 2, 1.48, 0.2, h, 0.1)
@@ -267,18 +232,14 @@ export function stage(scene, w) {
         }
     }
     if (!lab)
-      for (let j = 0; j < 58; j++) {
-        let x = side * (15 + r() * 1.83),
-          z = r() * 58 - 33
-        stone(
-          m,
-          j % 2 ? '#454729' : '#555531',
-          x,
-          0.29,
-          z,
-          0.56 + r() * 1.59,
-          0.4 + r() * 1.31,
-          1.52,
+      for (let i = 0; i < 78; i++) {
+        let z = r() * 56 - 33,
+          x = side * (16.8 - r() * 1.73)
+        let l = 0.26 + r() * 1.6
+        box(m, '#61594d', x, r() * 0.39, z, l, l * 0.39, l * 0.75).rotation.set(
+          r() * 0.64,
+          r() * 3,
+          r() * 0.6,
         )
       }
   }
@@ -291,17 +252,17 @@ export function stage(scene, w) {
   }
   for (let z of [-34, 26]) {
     for (let x = -16; x < 17; x += 4) {
-      box(m, '#44434a', x, 1, z, 3.95, 2, 1)
+      box(m, '#44434a', x, 1.76, z, 3.96, 0.61, 0.29)
       for (let j = 0; j < 6; j++)
         box(
           m,
           '#ce8b45',
           x - 1.6 + j * 0.6,
-          1.44,
+          1.76,
           z,
           0.27,
           0.7,
-          1.04,
+          0.31,
         ).rotation.z = 0.35
     }
     for (let x of [-6, 6]) box(m, '#39363a', x, 3, z, 0.45, 6, 0.46)
@@ -313,9 +274,34 @@ export function stage(scene, w) {
       z,
       11.8,
       2.03,
-      0,
+      z > 0 ? PI : 0,
       lab ? '#95faff' : '#ffc370',
     )
+  }
+  if (!lab) {
+    // Derelict towers beyond the evacuation line.
+    for (let s of [-1, 1])
+      for (let i = 0; i < 6; i++) {
+        if (i === 2 || i === 3) continue
+        let h = 12 * (1 + Math.floor(r() * 2))
+        let b = group(m, (i - 2.5) * 10.6, 0, s * (44 + r() * 9))
+        b.rotation.y = s === 1 ? PI : 0
+        b.rotation.z = (r() - 0.5) * 0.24
+        box(b, '#544f4b', 0, h / 2, -5, 9.9, h, 10)
+        for (let level = 0; level < h; level += 12) {
+          mesh(
+            b,
+            new T.PlaneGeometry(10, 12),
+            new T.MeshStandardMaterial({
+              map: surface('facade.png'),
+              color: 0x9e9485,
+            }),
+            0,
+            level + 6,
+            0.08,
+          )
+        }
+      }
   }
   if (!lab)
     for (let z of [-18, 3]) {
@@ -324,18 +310,9 @@ export function stage(scene, w) {
       }
       for (let j = -10; j < 10; j++) {
         tube(m, '#26212a', a(j), a(j + 1), 0.024, 0.024, 4)
-        if (j % 2 === 0) {
-          let p = a(j)
-          box(
-            m,
-            j % 4 ? '#b6452d' : '#b88340',
-            p.x,
-            p.y - 0.4,
-            p.z,
-            0.45,
-            0.88,
-            0.025,
-          ).rotation.z = 0.2
+        if (j === -4 || j === 5) {
+          let v = a(j)
+          tube(m, '#312b22', v, v.clone().add(V(0.037, -1.6, 0.25)), 0.013)
         }
       }
     }
@@ -362,52 +339,11 @@ export function stage(scene, w) {
             1.15,
           )
       }
-    } else if (k === 'car') {
-      let col = r() < 0.5 ? '#864f35' : '#41515a'
-      box(o, col, 0, 0.55, 0, x, 0.57, z)
-      box(o, '#1f2e36', 0, 0.94, 0.12, x * 0.9, 0.53, z * 0.62)
-      box(o, col, 0, 1.24, 0.12, x * 0.9, 0.085, z * 0.62)
-      for (let s of [-1, 1]) {
-        box(o, '#252732', 0, 0.35, s * z * 0.51, x, 0.18, 0.17)
-        for (let j of [-1, 1]) {
-          tube(
-            o,
-            '#161720',
-            V(j * 0.83, 0.32, s * z * 0.32),
-            V(j * 1.09, 0.32, s * z * 0.32),
-            0.35,
-            0.35,
-            10,
-          )
-          tube(
-            o,
-            '#504f54',
-            V(j * 1.08, 0.32, s * z * 0.32),
-            V(j * 1.11, 0.32, s * z * 0.32),
-            0.19,
-          )
-          box(
-            o,
-            s > 0 ? '#a13d32' : '#b9b09c',
-            j * 0.7,
-            0.66,
-            s * z * 0.504,
-            0.43,
-            0.16,
-            0.05,
-          )
-        }
-        box(o, col, s * x * 0.45, 1, 0.2, 0.066, 0.46, 0.139)
-      }
+    } else if (!lab && (k === 'car' || k === 'crate')) {
+      if (k === 'crate')
+        box(o, amber, 0, h + 0.004, z * 0.38, x * 0.49, 0.012, 0.062)
     } else {
-      let col = lab
-        ? '#3b4965'
-        : k === 'roof'
-          ? '#444a53'
-          : k === 'truck'
-            ? '#355260'
-            : '#835537'
-      box(o, col, 0, h / 2, 0, x, h, z)
+      yard(scene, b, lab, r)
       for (let s of [-1, 1]) {
         for (let i = 0; i < 11; i++)
           box(
@@ -519,26 +455,14 @@ export function stage(scene, w) {
         5,
       )
     }
-  } else {
-    for (let i = 0; i < 22; i++) {
-      let s = i % 2 ? -1 : 1,
-        x = s * (14.8 + r()),
-        z = r() * 51 - 31
-      tube(m, '#372f28', V(x, 0, z), V(x + 0.14, 3.4, z), 0.106, 0.053)
-      for (let j = 0; j < 6; j++)
-        stone(
-          m,
-          j % 2 ? '#34412c' : '#5c592e',
-          x + r() * 1.6 - 0.8,
-          2.91 + r() * 1.63,
-          z + r() - 0.5,
-          1.82,
-          1.55,
-          1.8,
-        )
-    }
   }
-  batch(m)
+  batch(
+    m,
+    true,
+    surface(
+      lab ? 'metal_plate_02_Diffuse.jpg' : 'cracked_concrete_wall_Diffuse.jpg',
+    ),
+  )
   let dust = new T.BufferGeometry(),
     points = []
   for (let j = 0; j < 430; j++)
@@ -548,7 +472,7 @@ export function stage(scene, w) {
     dust,
     new T.PointsMaterial({
       color: lab ? 0x89dfff : 0xffdb82,
-      size: 0.052,
+      size: 0.02,
       transparent: true,
       opacity: 0.8,
     }),
@@ -580,7 +504,9 @@ export function stage(scene, w) {
     return o
   })
   return (t, camera) => {
-    if (sky) sky.position.copy(camera.position).y += 17
+    road.userData.clock.value = t
+    rain(t)
+    if (sky) sky.position.copy(camera.position).y += 9
     motes.position.y = Math.sin(t * 0.36) * 1.15
     motes.position.x = Math.cos(t * 0.28) * 2
     objects.forEach((o, i) => {
