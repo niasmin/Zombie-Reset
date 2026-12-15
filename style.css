@@ -71,3 +71,4 @@ h1{line-height:1.04}@media(max-width:680px){.brand{filter:drop-shadow(0 2px 5px 
 #start3{padding-right:36px}#story{margin-top:12px;background:none;font-size:16px;border:0;height:auto;padding:8px 0;color:#eef2de}
 #story:hover{color:var(--acid)}
 @media(max-width:680px),(max-height:580px){#start3,#start{font-size:16px;padding:0 10px;flex:1;height:48px;gap:6px}.modes{gap:7px}#story{font-size:14px;margin-top:5px}#start3 .stripes{display:none}}
+body.joy :focus{outline:3px solid var(--acid);outline-offset:3px}

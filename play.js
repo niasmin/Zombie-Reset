@@ -270,7 +270,7 @@ $('select').onclick = () => {
   )
 }
 const guide =
-  '<p>เดินด้วย WASD หรือแป้นซ้าย ลากบนฉากเพื่อหมุนกล้อง กด Q เพื่อล็อกศัตรูใกล้ตัว</p><p>กด J หรือคลิกซ้าย 3 จังหวะเพื่อต่อคอมโบ หลบด้วย Shift หรือกด E เมื่อวงเตือนเปลี่ยนเป็นสีทองเพื่อสวนกลับ กด R เมื่อแถบสีฟ้าเต็ม</p><p>กด C เพื่อย่องเข้าด้านหลังแล้วกด F ใช้พลังจู่โจม กด Space ใกล้ขอบเพื่อปีนจากลังขึ้นหลังคา เมื่ออยู่เหนือศัตรูกด F เพื่อโจมตีจากด้านบน</p><p>ตามสัญลักษณ์ ◆ ไปเก็บเป้าหมายด้วย F หรือปุ่ม “ใช้” บนมือถือ แนะนำให้หมุนจอแนวนอน</p>'
+  '<p>เดินด้วย WASD หรือแป้นซ้าย ลากบนฉากเพื่อหมุนกล้อง กด Q เพื่อล็อกศัตรูใกล้ตัว</p><p>กด J หรือคลิกซ้าย 3 จังหวะเพื่อต่อคอมโบ หลบด้วย Shift หรือกด E เมื่อวงเตือนเปลี่ยนเป็นสีทองเพื่อสวนกลับ กด R เมื่อแถบสีฟ้าเต็ม</p><p>กด C เพื่อย่องเข้าด้านหลังแล้วกด F ใช้พลังจู่โจม กด Space ใกล้ขอบเพื่อปีนจากลังขึ้นหลังคา เมื่ออยู่เหนือศัตรูกด F เพื่อโจมตีจากด้านบน</p><p>ตามสัญลักษณ์ ◆ ไปเก็บเป้าหมายด้วย F หรือปุ่ม “ใช้” บนมือถือ แนะนำให้หมุนจอแนวนอน</p><p>จอย Xbox / PlayStation: ก้านซ้ายเดิน ก้านขวาหมุนกล้อง A/✕ โจมตี B/○ หลบ X/□ ใช้ Y/△ สวนกลับ LB ล็อกเป้า RB พลังแกน LT กระโดด / ปีน กดก้านซ้ายเพื่อย่อง Start เมนู ในเมนูใช้ปุ่มทิศทางเลือก A ตกลง B ปิด</p>'
 $('help').onclick = () => popup('วิธีเล่น', guide)
 function pause() {
   if (!playing || ending) return
@@ -280,7 +280,9 @@ function pause() {
       '<button class="wide prime" id="back">เล่นต่อ</button><button class="wide" id="sound">เสียง • ' +
       (audioOn ? 'เปิด' : 'ปิด') +
       '</button>' +
-      (online ? '' : '<button class="wide" id="retry">เริ่มบทนี้ใหม่</button>') +
+      (online
+        ? ''
+        : '<button class="wide" id="retry">เริ่มบทนี้ใหม่</button>') +
       '<button class="wide" id="home">กลับไปเลือกบท</button>' +
       guide,
   )
@@ -620,6 +622,7 @@ const keymap = {
   ShiftRight: 'dodge',
 }
 window.onkeydown = (e) => {
+  joyHints(false)
   if (!playing || menu) return
   if (e.code === 'Escape') {
     pause()
@@ -637,8 +640,13 @@ window.onblur = () => {
   if (playing && !menu && !online && !ending && !w.over) pause()
 }
 function controls() {
-  let x = stick.x + (input.KeyD ? 1 : 0) - (input.KeyA ? 1 : 0),
-    z = stick.y + (input.KeyS ? 1 : 0) - (input.KeyW ? 1 : 0)
+  let x = stick.x + joyMove.x + (input.KeyD ? 1 : 0) - (input.KeyA ? 1 : 0),
+    z = stick.y + joyMove.y + (input.KeyS ? 1 : 0) - (input.KeyW ? 1 : 0),
+    l = Math.hypot(x, z)
+  if (l > 1) {
+    x /= l
+    z /= l
+  }
   return {
     x: x * Math.cos(yaw) - z * Math.sin(yaw),
     z: x * Math.sin(yaw) + z * Math.cos(yaw),
@@ -698,6 +706,147 @@ document.querySelectorAll('[data-a]').forEach(
       action(b.dataset.a)
     }),
 )
+// Controllers use the browser's standard Gamepad mapping (Xbox / PlayStation layout).
+const joyKeys = {
+  0: 'attack',
+  1: 'dodge',
+  2: 'use',
+  3: 'parry',
+  4: 'lock',
+  5: 'power',
+  6: 'jump',
+  7: 'attack',
+  10: 'sneak',
+  11: 'lock',
+}
+const keyHints = $('controls').innerHTML
+const padHints =
+  '<div><kbd>L</kbd> เดิน　<kbd>R</kbd> หมุนกล้อง　<kbd>LB</kbd> ล็อกเป้า　<kbd>LT</kbd> กระโดด / ปีน　<kbd>L3</kbd> ย่อง</div>' +
+  '<div><kbd>A</kbd> โจมตี　<kbd>B</kbd> หลบ　<kbd>X</kbd> ใช้　<kbd>Y</kbd> สวนกลับ　<kbd>RB</kbd> พลังแกน　<kbd>Start</kbd> เมนู</div>'
+let joyMove = { x: 0, y: 0 },
+  joyPrev = [],
+  joyNav = 0,
+  joyTime = 0,
+  joyOn = false
+function joyHints(on) {
+  if (joyOn === on) return
+  joyOn = on
+  document.body.classList.toggle('joy', on)
+  $('controls').innerHTML = on ? padHints : keyHints
+}
+function joyNote(text) {
+  let n =
+    $('joyNote') || document.body.appendChild(document.createElement('div'))
+  n.id = 'joyNote'
+  n.textContent = text
+  n.hidden = false
+  clearTimeout(joyNote.t)
+  joyNote.t = setTimeout(() => (n.hidden = true), 2600)
+}
+const axis = (v) => (Math.abs(v) < 0.2 ? 0 : (v - Math.sign(v) * 0.2) / 0.8)
+function focusable(scope) {
+  return [...scope.querySelectorAll('button,a[href],input')].filter(
+    (b) =>
+      !b.disabled && b.getClientRects().length && !b.closest('[hidden],#ui'),
+  )
+}
+// Move focus to the nearest control in the pushed direction.
+function joyFocus(scope, dx, dy) {
+  let all = focusable(scope)
+  if (!all.length) return
+  let now = document.activeElement
+  if (!all.includes(now)) {
+    ;(all.find((b) => b.classList.contains('prime')) || all[0]).focus()
+    return
+  }
+  let a = now.getBoundingClientRect(),
+    best,
+    score = Infinity
+  for (let b of all) {
+    if (b === now) continue
+    let r = b.getBoundingClientRect(),
+      x = r.x + r.width / 2 - (a.x + a.width / 2),
+      y = r.y + r.height / 2 - (a.y + a.height / 2),
+      along = x * dx + y * dy,
+      side = Math.abs(x * dy - y * dx)
+    if (along <= 1) continue
+    if (along + side * 2.5 < score) {
+      score = along + side * 2.5
+      best = b
+    }
+  }
+  best?.focus()
+  best?.scrollIntoView({ block: 'nearest' })
+}
+function joyPoll(now) {
+  requestAnimationFrame(joyPoll)
+  let dt = Math.min(0.1, (now - joyTime) / 1000 || 0)
+  joyTime = now
+  let g = [...(navigator.getGamepads?.() || [])].find((g) => g?.connected)
+  if (!g) {
+    joyMove = { x: 0, y: 0 }
+    return
+  }
+  let held = g.buttons.map((b) => b.pressed || b.value > 0.5),
+    prev = joyPrev,
+    hit = (i) => held[i] && !prev[i],
+    lx = axis(g.axes[0] || 0),
+    ly = axis(g.axes[1] || 0),
+    rx = axis(g.axes[2] || 0),
+    ry = axis(g.axes[3] || 0)
+  if (held.some((v, i) => v && !prev[i]) || Math.hypot(lx, ly, rx, ry))
+    joyHints(true)
+  joyPrev = held
+  let scene3 = !$('cinema').hidden,
+    dialog = overlay.open
+  if (scene3) {
+    joyMove = { x: 0, y: 0 }
+    if (hit(0) || hit(1) || hit(9)) $('skip').click()
+    return
+  }
+  if (dialog || !playing) {
+    joyMove = { x: 0, y: 0 }
+    let dx = (held[15] ? 1 : 0) - (held[14] ? 1 : 0) || Math.round(lx),
+      dy = (held[13] ? 1 : 0) - (held[12] ? 1 : 0) || Math.round(ly)
+    if (dx || dy) {
+      // First push moves once; holding repeats after a short delay.
+      if (now >= joyNav) {
+        joyFocus(dialog ? overlay : document, dx, dy)
+        joyNav = now + (joyNav ? 160 : 380)
+      }
+    } else joyNav = 0
+    if (
+      hit(0) &&
+      focusable(dialog ? overlay : document).includes(document.activeElement)
+    )
+      document.activeElement.click()
+    if (dialog && (hit(1) || (hit(9) && menu)) && $('close')) $('close').click()
+    return
+  }
+  joyMove = { x: lx, y: ly }
+  if (rx || ry) {
+    lock = ''
+    yaw += rx * 2.6 * dt
+    pitch = clamp(pitch + ry * 1.5 * dt, -0.12, 0.86)
+    turnTime = anim
+  }
+  if (hit(9) || hit(8)) {
+    pause()
+    return
+  }
+  for (let i in joyKeys) if (hit(i)) action(joyKeys[i])
+}
+addEventListener('gamepadconnected', (e) => {
+  joyNote('เชื่อมต่อจอยแล้ว • ' + e.gamepad.id.split('(')[0].trim())
+  joyHints(true)
+})
+addEventListener('gamepaddisconnected', () => {
+  joyNote('จอยหลุดการเชื่อมต่อ')
+  joyHints(false)
+  joyPrev = []
+  if (playing && !menu && !online) pause()
+})
+requestAnimationFrame(joyPoll)
 function updateCamera(dt) {
   let target = w.enemies.find((m) => m.id === lock && m.hp)
   if (!target) lock = ''
@@ -922,7 +1071,7 @@ function paint() {
   $('tip').textContent = !p.hp
     ? 'กำลังฟื้นตัว…'
     : opt
-      ? (mobile ? 'ใช้' : '[F]') +
+      ? (joyOn ? '[X]' : mobile ? 'ใช้' : '[F]') +
         '  ' +
         { silent: 'ลอบจู่โจม', air: 'โจมตีจากด้านบน', take: names[w.q.kind] }[
           opt.kind
@@ -930,9 +1079,11 @@ function paint() {
       : p.climb
         ? 'ปีนขึ้น'
         : anim < 5 && ch === 0
-          ? mobile
-            ? 'ย่องเข้าใกล้ด้านหลัง แล้วแตะ ใช้'
-            : 'กด C เพื่อย่องเข้าด้านหลัง แล้วกด F'
+          ? joyOn
+            ? 'กดก้านซ้ายเพื่อย่องเข้าด้านหลัง แล้วกด X'
+            : mobile
+              ? 'ย่องเข้าใกล้ด้านหลัง แล้วแตะ ใช้'
+              : 'กด C เพื่อย่องเข้าด้านหลัง แล้วกด F'
           : ''
 }
 function frame(now) {
