@@ -5,35 +5,185 @@ export const angle = (a, b) => Math.atan2(b.x - a.x, a.z - b.z)
 export const delta = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
 export const pad = (n) => String(n).padStart(2, '0')
 const bounds = [16, 31, 23]
-export function layout(ch) {
-  const sign = ch % 2 ? -1 : 1
-  const bank = [
-    [-8, 13, 4, 4, 1.05, 'crate'],
-    [-8, 8, 5, 6, 2.35, 'truck'],
-    [-9, 2, 6, 6, 3.6, 'roof'],
-    [8, 6, 4, 4, 1.15, 'crate'],
-    [9, 1, 5, 6, 2.4, 'truck'],
-    [10, -5, 6, 6, 3.7, 'roof'],
-    [-12, -9, 5, 4, 1.2, 'crate'],
-    [-11, -14, 6, 6, 2.45, 'truck'],
-    [-10, -20, 7, 6, 3.8, 'roof'],
-    [7, -17, 4, 4, 1.1, 'crate'],
-    [8, -22, 5, 6, 2.38, 'truck'],
-    [9, -27, 6, 4, 3.7, 'roof'],
-    [5.2, 15, 2.1, 4, 1.26, 'car'],
-    [-3, -8, 2.1, 4.4, 1.26, 'car'],
-    [2, -2, 2, 2, 1, 'crate'],
-    [-4, -25, 2, 4.4, 1.26, 'car'],
-    [13, 14, 2, 4.5, 1.26, 'car'],
+// Which look a chapter uses: the ruined avenue, the survivors' night camp or the lab.
+export function scenery(ch) {
+  if (ch >= 4 && ch <= 8) return 'camp'
+  return ch >= 10 && ch !== 14 && ch !== 19 ? 'lab' : 'city'
+}
+// A climbable stack: crate (1 m), truck (2.4 m) then rooftop (3.7 m), each step within reach.
+function stack(x, z, axis, s) {
+  let along = (d) => (axis === 'z' ? [x, z + s * d] : [x + s * d, z]),
+    size = (a, b) => (axis === 'z' ? [a, b] : [b, a])
+  return [
+    [...along(0), ...size(4, 4), 1.08, 'crate'],
+    [...along(5), ...size(5, 6), 2.38, 'truck'],
+    [...along(11), ...size(6, 6), 3.68, 'roof'],
   ]
-  return bank.map(([x, z, w, d, h, k], i) => ({
+}
+const car = (x, z, side = false) => [
+  x,
+  z,
+  side ? 4.4 : 2.1,
+  side ? 2.1 : 4.4,
+  1.26,
+  'car',
+]
+// Hand-made street plans. Chapters rotate through them, mirrored every other cycle.
+const plans = [
+  null,
+  {
+    stacks: [
+      [-10, 15, 'z', -1],
+      [14, -2, 'x', -1],
+      [-14, -20, 'x', 1],
+      [8, -29, 'z', 1],
+    ],
+    cars: [car(4, 8), car(-4, -10, true), car(12, 12), car(-7, -28)],
+  },
+  {
+    stacks: [
+      [0, 4, 'z', -1],
+      [-13, 14, 'z', -1],
+      [13, -12, 'z', 1],
+      [-12, -26, 'x', 1],
+    ],
+    cars: [car(8, 14), car(-6, -15, true), car(9, -25), car(5, -29.5, true)],
+  },
+  {
+    stacks: [
+      [-12, 16, 'z', -1],
+      [12, 6, 'z', -1],
+      [-12, -5, 'z', -1],
+      [12, -29, 'z', 1],
+    ],
+    cars: [car(-3, 6), car(4, -6, true), car(-4, -19), car(3, -27)],
+  },
+  {
+    stacks: [
+      [14, 7, 'x', -1],
+      [-14, 0, 'x', 1],
+      [14, -12, 'x', -1],
+      [-14, -24, 'x', 1],
+    ],
+    cars: [car(-8, 12), car(8, 1), car(-7, -12), car(8, -26)],
+  },
+  {
+    stacks: [
+      [-9, 12, 'z', -1],
+      [9, -4, 'z', -1],
+      [-8, -16, 'z', -1],
+      [13, 15, 'z', -1],
+    ],
+    cars: [car(3, 4), car(-3, -6, true), car(3, -21), car(-13, -6)],
+  },
+]
+export function layout(ch) {
+  const plan = plans[ch % plans.length],
+    sign = plan ? (Math.floor(ch / plans.length) % 2 ? -1 : 1) : ch % 2 ? -1 : 1
+  let bank = plan
+    ? [...plan.stacks.flatMap((a) => stack(...a)), ...plan.cars]
+    : [
+        [-8, 13, 4, 4, 1.05, 'crate'],
+        [-8, 8, 5, 6, 2.35, 'truck'],
+        [-9, 2, 6, 6, 3.6, 'roof'],
+        [8, 6, 4, 4, 1.15, 'crate'],
+        [9, 1, 5, 6, 2.4, 'truck'],
+        [10, -5, 6, 6, 3.7, 'roof'],
+        [-12, -9, 5, 4, 1.2, 'crate'],
+        [-11, -14, 6, 6, 2.45, 'truck'],
+        [-10, -20, 7, 6, 3.8, 'roof'],
+        [7, -17, 4, 4, 1.1, 'crate'],
+        [8, -22, 5, 6, 2.38, 'truck'],
+        [9, -27, 6, 4, 3.7, 'roof'],
+        [5.2, 15, 2.1, 4, 1.26, 'car'],
+        [-3, -8, 2.1, 4.4, 1.26, 'car'],
+        [2, -2, 2, 2, 1, 'crate'],
+        [-4, -25, 2, 4.4, 1.26, 'car'],
+        [13, 14, 2, 4.5, 1.26, 'car'],
+      ]
+  let blocks = bank.map(([x, z, w, d, h, k], i) => ({
     x: x * sign,
-    z: z + (i < 12 ? 0 : (ch % 3) * 1.25),
+    z: z + (!plan && i >= 12 ? (ch % 3) * 1.25 : 0),
     w,
     d,
     h,
     k,
   }))
+  let free = (x, z, w, d, gap = 0.9) =>
+    Math.abs(x) + w / 2 <= 16 &&
+    z - d / 2 >= -31 &&
+    z + d / 2 <= 23 &&
+    !(Math.abs(x) < 5.5 && z > 13) &&
+    blocks.every(
+      (b) =>
+        Math.abs(b.x - x) > (b.w + w) / 2 + gap ||
+        Math.abs(b.z - z) > (b.d + d) / 2 + gap,
+    )
+  // The night camp adds tents along the kerb and burning barrels.
+  if (scenery(ch) === 'camp') {
+    let tents = 0,
+      barrels = 0
+    for (let z = 18; z > -30 && tents < 4; z -= 4.5)
+      for (let s of [-1, 1]) {
+        let x = s * 13.9
+        if (tents < 4 && free(x, z, 3.4, 3.4, 2.6)) {
+          blocks.push({ x, z, w: 3.4, d: 3.4, h: 2.2, k: 'tent' })
+          tents++
+        }
+      }
+    for (let [x, z] of [
+      [3.5, 11],
+      [-4, 1],
+      [5, -10],
+      [-5, -20],
+      [6, -26],
+      [-6, 9],
+    ])
+      if (barrels < 3 && free(x * sign, z, 1, 1, 1.3)) {
+        blocks.push({ x: x * sign, z, w: 1, d: 1, h: 1, k: 'barrel' })
+        barrels++
+      }
+  }
+  return blocks
+}
+// Two side alleys per chapter (none in the opening tutorial street), each with a crate at its end.
+export function alleys(ch, blocks) {
+  if (ch === 0) return []
+  let found = [],
+    spots = []
+  for (let z of [-24, -14, -4, 6])
+    for (let side of [1, -1]) spots.push({ side, z })
+  // Shuffle the eight openings per chapter, then keep two on opposite sides.
+  for (let i = 0; i < spots.length; i++) {
+    let j = (i * 5 + ch * 3) % spots.length
+    ;[spots[i], spots[j]] = [spots[j], spots[i]]
+  }
+  for (let a of spots) {
+    if (found.length > 1 || found.some((b) => b.side === a.side)) continue
+    let blocked = blocks.some(
+      (b) =>
+        !['tent', 'barrel'].includes(b.k) &&
+        b.x * a.side + b.w / 2 > 12.5 &&
+        Math.abs(b.z - a.z) < b.d / 2 + 4.2,
+    )
+    if (!blocked) found.push(a)
+  }
+  return found
+}
+// Ground the players may stand on: the main street plus any open alleys.
+export function area(w, x, z, mx = 0, mz = 0) {
+  if (
+    Math.abs(x) <= bounds[0] + mx &&
+    z >= -bounds[1] - mz &&
+    z <= bounds[2] + mz
+  )
+    return true
+  return (w.alleys || []).some(
+    (a) =>
+      x * a.side >= 15 &&
+      x * a.side <= 27 + mx &&
+      Math.abs(z - a.z) <= 3.2 + Math.min(mx, 0.7),
+  )
 }
 const inside = (a, b, r = 0) =>
   Math.abs(a.x - b.x) < b.w / 2 + r && Math.abs(a.z - b.z) < b.d / 2 + r
@@ -121,6 +271,7 @@ export function hero(id, name, index = 0) {
 }
 export function world(ch, q) {
   let blocks = layout(ch),
+    ways = alleys(ch, blocks),
     enemies = [],
     items = [],
     flip = ch % 2 ? -1 : 1
@@ -138,6 +289,17 @@ export function world(ch, q) {
     [11, -13],
     [-4, 14],
   ]
+  // Keep alley mouths open in the camp.
+  blocks = blocks.filter(
+    (b) =>
+      b.k !== 'tent' ||
+      !ways.some((a) => b.x * a.side > 0 && Math.abs(b.z - a.z) < 6.5),
+  )
+  // One walker waits in each alley; spots are mirrored below, so store them unmirrored.
+  ways.forEach((a, i) => {
+    blocks.push({ x: a.side * 24.6, z: a.z, w: 3, d: 3, h: 1.05, k: 'crate' })
+    spots[[2, 5][i]] = [a.side * 20 * flip, a.z]
+  })
   let num =
     q.kind === 'boss'
       ? 5
@@ -177,18 +339,35 @@ export function world(ch, q) {
       dead: 0,
       swing: 0,
     }
-    while (floor(blocks, e, 0.55)) e.x += e.x < 0 ? 1 : -1
+    // Step out of any obstacle, trying sideways first, then along the street.
+    for (let n = 1; floor(blocks, e, 0.55) && n < 60; n++) {
+      let r = Math.ceil(n / 4),
+        d = [
+          [-Math.sign(x || 1), 0],
+          [Math.sign(x || 1), 0],
+          [0, -1],
+          [0, 1],
+        ][n % 4]
+      e.x = clamp(x + d[0] * r, -15.5, 15.5)
+      e.z = clamp(z + d[1] * r, -30, 22)
+    }
+    e.hz = e.z
     e.hx = e.x
     enemies.push(e)
   }
   if (['box', 'radio', 'crystal'].includes(q.kind)) {
-    let slots = [
-      [0, 5, 8, 11],
-      [3, 2, 9, 8],
-      [1, 6, 11, 5],
-    ][ch % 3]
+    // Alley crates first so exploring pays off, then rooftops, then truck beds.
+    let rank = { roof: 1, truck: 2 },
+      tops = blocks
+        .map((b, i) => ({ b, i }))
+        .filter(({ b, i }) => i >= blocks.length - ways.length || rank[b.k])
+        .sort(
+          (a, b) =>
+            (rank[a.b.k] || 0) - (rank[b.b.k] || 0) ||
+            ((a.i + ch) % 5) - ((b.i + ch) % 5),
+        )
     for (let i = 0; i < q.count; i++) {
-      let a = blocks[slots[i]]
+      let a = tops[i].b
       items.push({ x: a.x, z: a.z, y: a.h, id: 'i' + i, done: false })
     }
   }
@@ -196,6 +375,7 @@ export function world(ch, q) {
     ch,
     q,
     blocks,
+    alleys: ways,
     heroes: [],
     enemies,
     items,
@@ -222,10 +402,10 @@ function emit(w, a, k, v) {
 function move(w, a, x, z) {
   let u = a.x,
     v = a.z
-  a.x = clamp(a.x + x, -bounds[0], bounds[0])
-  if (floor(w.blocks, a, 0.26) > a.y + 0.08) a.x = u
+  a.x += x
+  if (!area(w, a.x, a.z) || floor(w.blocks, a, 0.26) > a.y + 0.08) a.x = u
   a.z = clamp(a.z + z, -bounds[1], bounds[2])
-  if (floor(w.blocks, a, 0.26) > a.y + 0.08) a.z = v
+  if (!area(w, a.x, a.z) || floor(w.blocks, a, 0.26) > a.y + 0.08) a.z = v
 }
 function hit(w, p, m, dmg, kind = 'hit') {
   if (m.hp <= 0) return

@@ -13,6 +13,7 @@ import {
 } from './art.js'
 const PI = Math.PI
 import { ruin, pavement, surface, avenue, shower, yard } from './location.js'
+import { scenery } from './sim.mjs'
 function sign(parent, s, x, y, z, w, h, yaw, col) {
   let map = texture(512, 128, (c, w, h) => {
     c.fillStyle = '#17252a'
@@ -41,11 +42,19 @@ function sign(parent, s, x, y, z, w, h, yaw, col) {
   o.rotation.y = yaw
 }
 export function stage(scene, w) {
-  let lab = w.ch >= 10 && w.ch !== 19 && w.ch !== 14,
+  let look = scenery(w.ch),
+    lab = look === 'lab',
+    camp = look === 'camp',
     r = seeded(w.ch + 101),
-    amber = lab ? '!#8fcdff' : '!#ffbf65'
-  scene.background = new T.Color(lab ? 0x1d2a43 : 0xf8b779)
-  scene.fog = new T.FogExp2(lab ? 0x283455 : 0xb8ae9e, lab ? 0.035 : 0.024)
+    amber = lab ? '!#8fcdff' : camp ? '!#ffb35c' : '!#ffbf65',
+    ways = w.alleys || [],
+    alley = (side, z, pad = 0) =>
+      ways.some((a) => a.side === side && Math.abs(a.z - z) < 4 + pad)
+  scene.background = new T.Color(lab ? 0x1d2a43 : camp ? 0x161c2c : 0xf8b779)
+  scene.fog = new T.FogExp2(
+    lab ? 0x283455 : camp ? 0x1c2233 : 0xb8ae9e,
+    lab ? 0.035 : camp ? 0.03 : 0.024,
+  )
   let sky
   if (!lab) {
     let map = surface('storm.png')
@@ -55,7 +64,12 @@ export function stage(scene, w) {
     sky = mesh(
       scene,
       new T.CylinderGeometry(130, 130, 144, 72, 1, true),
-      new T.MeshBasicMaterial({ map, side: T.BackSide, fog: false }),
+      new T.MeshBasicMaterial({
+        map,
+        side: T.BackSide,
+        fog: false,
+        color: camp ? 0x3d4866 : 0xffffff,
+      }),
       0,
       17,
       0,
@@ -64,12 +78,16 @@ export function stage(scene, w) {
   }
   scene.add(
     new T.HemisphereLight(
-      lab ? 0xb7eaff : 0xb5c8df,
-      lab ? 0x7562ca : 0x908377,
-      lab ? 2.04 : 1.36,
+      lab ? 0xb7eaff : camp ? 0x8ea4d6 : 0xb5c8df,
+      lab ? 0x7562ca : camp ? 0x3a2e2a : 0x908377,
+      lab ? 2.04 : camp ? 1.05 : 1.36,
     ),
   )
-  let sun = new T.DirectionalLight(lab ? 0x78baff : 0xffe2b3, lab ? 2.84 : 4.15)
+  // The camp is lit by a cold moon and warm fires.
+  let sun = new T.DirectionalLight(
+    lab ? 0x78baff : camp ? 0x9db4ff : 0xffe2b3,
+    lab ? 2.84 : camp ? 1.7 : 4.15,
+  )
   if (lab) {
     sun.position.set(-8, 36, -19)
     const cold = new T.PointLight(0x6ccfff, 174, 19, 1.8)
@@ -96,7 +114,7 @@ export function stage(scene, w) {
   scene.add(rim)
   let staticWorld = group(scene),
     road = pavement(lab),
-    rain = shower(scene, lab, w)
+    rain = camp ? () => {} : shower(scene, lab, w)
   if (!lab) {
     const gravel = new T.MeshStandardMaterial({
       map: surface('rubble_Diffuse.jpg'),
@@ -109,6 +127,8 @@ export function stage(scene, w) {
     for (let i = 0; i < 390; i++) {
       const side = i % 2 ? -1 : 1
       mat.position.set(side * (14 + rr() * 3), -0.084, rr() * 54 - 31)
+      // Leave alley entrances clear of rubble.
+      if (alley(side, mat.position.z, 1.2)) mat.position.y = -9
       mat.rotation.set(rr() * 0.4, rr() * 5, 0.26 * side)
       mat.scale.set(0.3 + rr() * 0.8, 0.14 + rr() * 0.56, 0.4 + rr() * 0.89)
       mat.updateMatrix()
@@ -118,7 +138,7 @@ export function stage(scene, w) {
     piles.receiveShadow = true
     scene.add(piles)
   }
-  let ground = mesh(scene, new T.PlaneGeometry(48, 84), road, 0, 0, -4)
+  let ground = mesh(scene, new T.PlaneGeometry(64, 84), road, 0, 0, -4)
   ground.rotation.x = -PI / 2
   ground.receiveShadow = true
   let m = staticWorld
@@ -146,6 +166,28 @@ export function stage(scene, w) {
     for (let i = 0; i < 9; i++) {
       let h = lab ? 13 : 12 + Math.floor(r() * 2.7) * 12,
         z = i * 10 - 44
+      if (alley(side, z)) {
+        // A narrow alley between two buildings, closed by a wall at the far end.
+        let wall = lab ? '#2a3648' : camp ? '#4b4540' : '#5d5550'
+        for (let s of [-1, 1])
+          box(m, wall, side * 24, h / 2, z + s * 4.6, 13, h, 1.2)
+        box(m, wall, side * 30.6, h / 2, z, 1.2, h, 10.4)
+        box(m, '#2b2a2e', side * 24, 3.4, z - 3.95, 12, 0.12, 0.1)
+        box(m, amber, side * 23, 3.3, z - 3.92, 8, 0.07, 0.06)
+        box(m, amber, side * 29.9, 3.6, z, 0.06, 0.07, 3)
+        for (let j = 0; j < 9; j++)
+          box(
+            m,
+            ['#4a453f', '#38363a'][j % 2],
+            side * (18 + r() * 11),
+            0.08,
+            z + (r() - 0.5) * 6,
+            0.4 + r() * 0.6,
+            0.16,
+            0.3 + r() * 0.5,
+          ).rotation.y = r() * 3
+        continue
+      }
       let b = group(m, side * (18 + r()), 0, z)
       b.rotation.y = (-side * PI) / 2
       box(
@@ -214,6 +256,7 @@ export function stage(scene, w) {
       }
     }
     for (let z of [-29, -11, 9, 23]) {
+      if (alley(side, z, 0.8)) continue
       let x = side * 16.5
       tube(m, '#262930', V(x, 0, z), V(x + 0.32, 8.25, z), 0.14, 0.092)
       tube(m, '#30313b', V(x, 6.82, z), V(x - side * 2.61, 7.51, z), 0.061)
@@ -235,6 +278,7 @@ export function stage(scene, w) {
       for (let i = 0; i < 78; i++) {
         let z = r() * 56 - 33,
           x = side * (16.8 - r() * 1.73)
+        if (alley(side, z, 1.2)) continue
         let l = 0.26 + r() * 1.6
         box(m, '#61594d', x, r() * 0.39, z, l, l * 0.39, l * 0.75).rotation.set(
           r() * 0.64,
@@ -244,9 +288,9 @@ export function stage(scene, w) {
       }
   }
   if (lab) {
-    box(m, '#171c29', 0, 14, 0, 39, 1, 85)
+    box(m, '#171c29', 0, 14, 0, 64, 1, 85)
     for (let z = -36; z < 34; z += 7) {
-      box(m, '#2d3546', 0, 12.6, z, 38, 0.92, 1.24)
+      box(m, '#2d3546', 0, 12.6, z, 62, 0.92, 1.24)
       for (let x of [-8, 8]) box(m, '!#9bdbff', x, 12.09, z, 10, 0.11, 0.52)
     }
   }
@@ -268,7 +312,7 @@ export function stage(scene, w) {
     for (let x of [-6, 6]) box(m, '#39363a', x, 3, z, 0.45, 6, 0.46)
     sign(
       m,
-      lab ? 'N E X U S' : 'QUARANTINE',
+      lab ? 'N E X U S' : camp ? 'CAMP  HOPE' : 'QUARANTINE',
       0,
       5.1,
       z,
@@ -304,21 +348,98 @@ export function stage(scene, w) {
       }
   }
   if (!lab)
-    for (let z of [-18, 3]) {
+    for (let z of camp ? [-18, -6, 3, 13] : [-18, 3]) {
       function a(t) {
         return V(t * 1.75, 6.6 + t * t * 0.027, z + 0.5 * Math.sin(t / 5))
       }
       for (let j = -10; j < 10; j++) {
         tube(m, '#26212a', a(j), a(j + 1), 0.024, 0.024, 4)
+        if (camp && j % 2 === 0) {
+          let v = a(j)
+          box(
+            m,
+            ['!#ffd27a', '!#ffb35c', '!#ffe9b0'][(j + 10) % 3],
+            v.x,
+            v.y - 0.12,
+            v.z,
+            0.12,
+            0.16,
+            0.12,
+          )
+        }
         if (j === -4 || j === 5) {
           let v = a(j)
           tube(m, '#312b22', v, v.clone().add(V(0.037, -1.6, 0.25)), 0.013)
         }
       }
     }
+  let fires = [],
+    flame = ['#ff5a14', '#ff9a2e', '#ffe08a'].map(
+      (color) =>
+        new T.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.8,
+          blending: T.AdditiveBlending,
+          depthWrite: false,
+        }),
+    )
   for (let b of w.blocks) {
     let o = group(m, b.x, 0, b.z),
       { w: x, d: z, h, k } = b
+    if (k === 'tent') {
+      let t = mesh(
+        o,
+        new T.ConeGeometry(0.71, 1, 4),
+        ['#5d6b4c', '#6f5a43', '#4d5e6b'][Math.abs(Math.round(b.z)) % 3],
+        0,
+        h / 2,
+        0,
+        x,
+        h,
+        z,
+      )
+      t.rotation.y = PI / 4
+      box(o, '#1d1a18', 0, h * 0.28, z * 0.36, x * 0.24, h * 0.5, 0.05)
+      for (let s of [-1, 1])
+        tube(o, '#5b5148', V(s * x * 0.5, 0, s * z * 0.5), V(0, h, 0), 0.03)
+      continue
+    }
+    if (k === 'barrel') {
+      tube(o, '#5a3b2c', V(0, 0, 0), V(0, h, 0), 0.45, 0.45, 12)
+      for (let y of [0.2, 0.8])
+        tube(
+          o,
+          '#3d2a22',
+          V(0, y * h, 0),
+          V(0, y * h + 0.06, 0),
+          0.47,
+          0.47,
+          12,
+        )
+      // Flickering tongues of flame, drawn additively so they glow.
+      let fire = group(scene, b.x, h, b.z)
+      for (let j = 0; j < 7; j++) {
+        let a = j * 2.4,
+          rr = j ? 0.18 + (j % 3) * 0.05 : 0
+        mesh(
+          fire,
+          new T.ConeGeometry(0.13 + (j % 2) * 0.05, 0.42 + (j % 3) * 0.2, 5),
+          flame[j % 3],
+          Math.cos(a) * rr,
+          0.2 + (j % 3) * 0.06,
+          Math.sin(a) * rr,
+        )
+      }
+      if (fires.length < 3) {
+        let light = new T.PointLight(0xff8a3d, 60, 13, 1.7)
+        light.position.set(b.x, h + 1.1, b.z)
+        scene.add(light)
+        fire.userData.light = light
+      }
+      fires.push(fire)
+      continue
+    }
     let base = shadow(scene, 1)
     base.scale.set(x * 1.28, z * 1.16, 1)
     base.position.set(b.x, 0.025, b.z)
@@ -420,6 +541,7 @@ export function stage(scene, w) {
   if (lab) {
     for (let s of [-1, 1])
       for (let z of [-25, -10, 7, 18]) {
+        if (alley(s, z, 1.6)) continue
         let x = s * 17.3
         for (let h of [0.36, 6.1])
           tube(
@@ -471,7 +593,7 @@ export function stage(scene, w) {
   let motes = new T.Points(
     dust,
     new T.PointsMaterial({
-      color: lab ? 0x89dfff : 0xffdb82,
+      color: lab ? 0x89dfff : camp ? 0xff9a4a : 0xffdb82,
       size: 0.02,
       transparent: true,
       opacity: 0.8,
@@ -508,6 +630,13 @@ export function stage(scene, w) {
     rain(t)
     if (sky) sky.position.copy(camera.position).y += 9
     motes.position.y = Math.sin(t * 0.36) * 1.15
+    fires.forEach((f, i) => {
+      let k =
+        0.85 + Math.sin(t * 11 + i * 2) * 0.1 + Math.sin(t * 23 + i) * 0.06
+      f.scale.set(1, k * 1.1, 1)
+      f.rotation.y = t * 1.7 + i
+      if (f.userData.light) f.userData.light.intensity = 52 * k
+    })
     motes.position.x = Math.cos(t * 0.28) * 2
     objects.forEach((o, i) => {
       o.visible = !w.items[i].done

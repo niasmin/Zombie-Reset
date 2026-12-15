@@ -13,6 +13,7 @@ import {
   objective,
   nearby,
   floor,
+  area,
 } from './sim.mjs'
 import { V } from './art.js'
 import { buildActor } from './actor.js'
@@ -279,7 +280,7 @@ $('select').onclick = () => {
   )
 }
 const guide =
-  '<p>เดินด้วย WASD หรือแป้นซ้าย ลากบนฉากเพื่อหมุนกล้อง กด Q เพื่อล็อกศัตรูใกล้ตัว</p><p>กด J หรือคลิกซ้าย 3 จังหวะเพื่อต่อคอมโบ หลบด้วย Shift หรือกด E เมื่อวงเตือนเปลี่ยนเป็นสีทองเพื่อสวนกลับ กด R เมื่อแถบสีฟ้าเต็ม</p><p>กด C เพื่อย่องเข้าด้านหลังแล้วกด F ใช้พลังจู่โจม กด Space ใกล้ขอบเพื่อปีนจากลังขึ้นหลังคา เมื่ออยู่เหนือศัตรูกด F เพื่อโจมตีจากด้านบน</p><p>ตามสัญลักษณ์ ◆ ไปเก็บเป้าหมายด้วย F หรือปุ่ม “ใช้” บนมือถือ แนะนำให้หมุนจอแนวนอน</p><p>บนมือถือ ปุ่มแบบง่ายมีแค่ ตี หลบ กระโดด และย่อง ปุ่มกลมที่กระพริบจะโผล่มาเองเมื่อสวนกลับได้ (สวน!) ลอบจู่โจมหรือเก็บของได้ หรือพลังแกนเต็ม เปลี่ยนเป็นปุ่มแบบเต็มได้ในเมนูพักเกม</p><p>จอย Xbox / PlayStation: ก้านซ้ายเดิน ก้านขวาหมุนกล้อง A/✕ โจมตี B/○ หลบ X/□ ใช้ Y/△ สวนกลับ LB ล็อกเป้า RB พลังแกน LT กระโดด / ปีน กดก้านซ้ายเพื่อย่อง Start เมนู ในเมนูใช้ปุ่มทิศทางเลือก A ตกลง B ปิด</p>'
+  '<p>เดินด้วย WASD หรือแป้นซ้าย ลากบนฉากเพื่อหมุนกล้อง กด Q เพื่อล็อกศัตรูใกล้ตัว</p><p>กด J หรือคลิกซ้าย 3 จังหวะเพื่อต่อคอมโบ หลบด้วย Shift หรือกด E เมื่อวงเตือนเปลี่ยนเป็นสีทองเพื่อสวนกลับ กด R เมื่อแถบสีฟ้าเต็ม</p><p>กด C เพื่อย่องเข้าด้านหลังแล้วกด F ใช้พลังจู่โจม กด Space ใกล้ขอบเพื่อปีนจากลังขึ้นหลังคา เมื่ออยู่เหนือศัตรูกด F เพื่อโจมตีจากด้านบน</p><p>ตามสัญลักษณ์ ◆ ไปเก็บเป้าหมายด้วย F หรือปุ่ม “ใช้” บนมือถือ แนะนำให้หมุนจอแนวนอน</p><p>บนมือถือ ปุ่มแบบง่ายมีแค่ ตี หลบ กระโดด และย่อง ปุ่มกลมที่กระพริบจะโผล่มาเองเมื่อสวนกลับได้ (สวน!) ลอบจู่โจมหรือเก็บของได้ หรือพลังแกนเต็ม เปลี่ยนเป็นปุ่มแบบเต็มได้ในเมนูพักเกม</p><p>แผนที่ย่อมุมขวาบน: ลูกศรเขียวคือคุณ จุดแดงคือศัตรู วงเขียวคือเป้าหมายภารกิจ ◆ คือของที่ต้องเก็บ ซอยข้างทางมักมีของซ่อนอยู่ท้ายซอย</p><p>จอย Xbox / PlayStation: ก้านซ้ายเดิน ก้านขวาหมุนกล้อง A/✕ โจมตี B/○ หลบ X/□ ใช้ Y/△ สวนกลับ LB ล็อกเป้า RB พลังแกน LT กระโดด / ปีน กดก้านซ้ายเพื่อย่อง Start เมนู ในเมนูใช้ปุ่มทิศทางเลือก A ตกลง B ปิด</p>'
 $('help').onclick = () => popup('วิธีเล่น', guide)
 function pause() {
   if (!playing || ending) return
@@ -921,9 +922,7 @@ function updateCamera(dt) {
   for (let a = 0.45; a < len; a += 0.18) {
     let at = pivot.clone().addScaledVector(dir, a)
     if (
-      Math.abs(at.x) > 17.1 ||
-      at.z > 25 ||
-      at.z < -33 ||
+      !area(w, at.x, at.z, 1.1, 2) ||
       floor(w.blocks, at, 0.16) > at.y - 0.14
     ) {
       len = Math.max(0.45, a - 0.14)
@@ -1000,6 +999,98 @@ function feedback(e) {
     delay = 0.21
   }
 }
+// A north-up map of the street: forward (toward the far gate) is up.
+const shades = {
+  crate: '#7a6545',
+  truck: '#7d838c',
+  roof: '#a9aeb5',
+  car: '#4b5966',
+  tent: '#6f7d55',
+  barrel: '#e0803b',
+}
+function minimap() {
+  let size = mobile ? clamp(height * 0.2, 74, 104) : 150,
+    left = w.alleys.some((a) => a.side < 0) ? 31.5 : 17,
+    right = w.alleys.some((a) => a.side > 0) ? 31.5 : 17,
+    k = size / Math.max(left + right, 56),
+    mw = (left + right) * k,
+    mh = 56 * k,
+    ox = width - Math.max(16, width * 0.04) - mw,
+    oy = Math.max(16, height * 0.05) + (width <= 540 ? 104 : 56),
+    X = (x) => ox + (x + left) * k,
+    Y = (z) => oy + (z + 32) * k
+  g.save()
+  g.globalAlpha = 0.92
+  g.fillStyle = '#081018c9'
+  g.strokeStyle = '#ffffff40'
+  g.lineWidth = 1
+  g.beginPath()
+  g.roundRect(ox - 5, oy - 5, mw + 10, mh + 10, 8)
+  g.fill()
+  g.stroke()
+  g.fillStyle = '#2b3642'
+  g.fillRect(X(-16), Y(-31), 32 * k, 54 * k)
+  for (let a of w.alleys)
+    g.fillRect(X(a.side > 0 ? 15 : -27), Y(a.z - 3.2), 12 * k, 6.4 * k)
+  for (let b of w.blocks) {
+    g.fillStyle = shades[b.k] || '#777'
+    g.fillRect(X(b.x - b.w / 2), Y(b.z - b.d / 2), b.w * k, b.d * k)
+  }
+  g.fillStyle = '#dbff6b'
+  for (let a of w.items)
+    if (!a.done) {
+      g.beginPath()
+      let x = X(a.x),
+        y = Y(a.z),
+        r = mobile ? 3.4 : 4.2
+      g.moveTo(x, y - r)
+      g.lineTo(x + r, y)
+      g.lineTo(x, y + r)
+      g.lineTo(x - r, y)
+      g.fill()
+    }
+  for (let a of w.enemies) {
+    if (!a.hp) continue
+    let r = a.type === 'boss' ? 4.6 : a.type === 'elite' ? 3.2 : 2.3
+    g.fillStyle = a.alert ? '#ff5a3d' : '#c9877c'
+    g.beginPath()
+    g.arc(X(a.x), Y(a.z), r, 0, Math.PI * 2)
+    g.fill()
+    if (objective(w.q, a)) {
+      g.strokeStyle = '#dbff6b'
+      g.lineWidth = 1.3
+      g.stroke()
+    }
+  }
+  g.fillStyle = '#78f4ff'
+  for (let a of w.heroes)
+    if (a !== p && a.hp) {
+      g.beginPath()
+      g.arc(X(a.x), Y(a.z), 2.6, 0, Math.PI * 2)
+      g.fill()
+    }
+  let x = X(p.x),
+    y = Y(p.z)
+  g.fillStyle = '#ffffff1f'
+  g.beginPath()
+  g.moveTo(x, y)
+  g.arc(x, y, 16, yaw - Math.PI / 2 - 0.55, yaw - Math.PI / 2 + 0.55)
+  g.fill()
+  g.translate(x, y)
+  g.rotate(p.yaw)
+  g.fillStyle = '#c8ff3d'
+  g.strokeStyle = '#0b0f16'
+  g.lineWidth = 1.5
+  g.beginPath()
+  g.moveTo(0, -6.5)
+  g.lineTo(4.5, 4.5)
+  g.lineTo(0, 2.4)
+  g.lineTo(-4.5, 4.5)
+  g.closePath()
+  g.stroke()
+  g.fill()
+  g.restore()
+}
 function paint() {
   g.clearRect(0, 0, width, height)
   let grd = g.createLinearGradient(0, 0, 0, height)
@@ -1068,6 +1159,7 @@ function paint() {
       )
     }
   }
+  minimap()
   events = events.filter((e) => anim - e.time < 0.69)
   for (let e of events) {
     let f = (anim - e.time) / 0.69,

@@ -99,18 +99,21 @@ export function avenue(scene, w, lab) {
     }
   }
   for (let b of w.blocks) {
-    if (b.k === 'car' && !lab)
+    if (b.k === 'car' && !lab) {
+      // Cars parked across the road are the same model turned a quarter.
+      let side = b.w > b.d
       place(
         scene,
         'covered_car',
         b.x,
         0,
         b.z,
-        b.w,
+        side ? b.d : b.w,
         1.32,
-        b.d,
-        (random() - 0.5) * 0.24,
+        side ? b.w : b.d,
+        (random() - 0.5) * 0.24 + (side ? Math.PI / 2 : 0),
       )
+    }
     if (b.k === 'crate' && !lab) {
       let cols = b.w > 3 ? 2 : 1
       for (let i = 0; i < cols; i++)
@@ -127,7 +130,7 @@ export function avenue(scene, w, lab) {
           )
         }
     }
-    if (!lab && b.k !== 'car') {
+    if (!lab && ['crate', 'truck', 'roof'].includes(b.k)) {
       let x = b.x + (b.x < 0 ? 1 : -1) * (b.w / 2 + 0.4),
         z = b.z + (random() - 0.5) * b.d
       if (random() < 0.66) {
@@ -140,6 +143,10 @@ export function avenue(scene, w, lab) {
     for (let i = 0; i < 11; i++) {
       let x = (i % 2 ? -1 : 1) * (14.9 + random()),
         z = random() * 52 - 31
+      if (
+        (w.alleys || []).some((a) => a.side * x > 0 && Math.abs(a.z - z) < 5.2)
+      )
+        continue
       place(scene, 'trashbag', x, 0, z, 0.89, 0.84, 0.81, random() * 6)
       shadowAt(x, z, 1.63, 1.63)
     }

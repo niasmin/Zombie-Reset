@@ -10,6 +10,7 @@ const {
   layout,
   floor,
   objective,
+  area,
 } = require('../action/sim.mjs')
 const qs = require('../quests.json')
 function init(i = 0) {
@@ -102,3 +103,71 @@ for (let i = 0; i < 20; i++) {
   console.log(i + 1, w.n, w.over, p.hp)
   assert.equal(w.over, 'win')
 }
+
+// Every chapter must let a player walk from the start to each enemy and climb to each item.
+for (let i = 0; i < 20; i++) {
+  let [w] = init(i),
+    seen = new Set(['0,36']),
+    todo = [[0, 36]],
+    cell = (x, z) => [Math.round(x * 2), Math.round(z * 2)]
+  while (todo.length) {
+    let [x, z] = todo.pop()
+    for (let [dx, dz] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      let u = x + dx,
+        v = z + dz,
+        key = u + ',' + v
+      if (seen.has(key)) continue
+      let at = { x: u / 2, z: v / 2 }
+      if (!area(w, at.x, at.z) || floor(w.blocks, at, 0.27)) continue
+      seen.add(key)
+      todo.push([u, v])
+    }
+  }
+  let ground = (x, z) => seen.has(cell(x, z).join(','))
+  for (let e of w.enemies)
+    assert(
+      ground(e.x, e.z),
+      'chapter ' + (i + 1) + ' enemy ' + e.id + ' unreachable',
+    )
+  // Blocks reachable from the street, then climbs of 0.4–1.65 m between touching blocks.
+  let near = (a, b, gap) =>
+    Math.abs(a.x - b.x) <= (a.w + b.w) / 2 + gap &&
+    Math.abs(a.z - b.z) <= (a.d + b.d) / 2 + gap
+  let up = new Set(
+    w.blocks.filter((b) => {
+      if (b.h > 1.65) return false
+      for (let t = 0; t < 40; t++) {
+        let r = (t / 40) * Math.PI * 2
+        if (
+          ground(
+            b.x + Math.cos(r) * (b.w / 2 + 0.6),
+            b.z + Math.sin(r) * (b.d / 2 + 0.6),
+          )
+        )
+          return true
+      }
+      return false
+    }),
+  )
+  for (let grew = true; grew; ) {
+    grew = false
+    for (let b of w.blocks)
+      if (!up.has(b))
+        for (let a of up)
+          if (near(a, b, 0.5) && b.h - a.h <= 1.65) {
+            up.add(b)
+            grew = true
+            break
+          }
+  }
+  for (let item of w.items) {
+    let b = w.blocks.find((b) => b.x === item.x && b.z === item.z)
+    assert(up.has(b), 'chapter ' + (i + 1) + ' item on ' + b.k + ' unreachable')
+  }
+}
+console.log('all 20 maps reachable')
