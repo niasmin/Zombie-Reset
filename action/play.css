@@ -419,3 +419,94 @@ body.joy :focus {
   border-bottom: 2px solid var(--acid);
   pointer-events: none;
 }
+/* Simple phone layout: big attack, dodge, jump, sneak toggle and one smart button. */
+#smart {
+  position: absolute;
+  right: calc(3vw + 104px);
+  bottom: calc(6vh + 92px);
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  padding: 0 6px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.15;
+  border: 2px solid #fff;
+  animation: smart 0.7s ease-in-out infinite alternate;
+}
+#smart.gold {
+  background: #ffd84a;
+  color: #2b1d00;
+  font-size: 19px;
+}
+#smart.go {
+  background: #f4fff0;
+  color: #142306;
+}
+#smart.blue {
+  background: #63d9f5;
+  color: #062431;
+}
+@keyframes smart {
+  to {
+    transform: scale(1.09);
+  }
+}
+#touch:not(.simple) #smart {
+  display: none;
+}
+#touch.simple #actions {
+  display: block;
+  width: 240px;
+  height: 180px;
+}
+#touch.simple #actions button {
+  position: absolute;
+  display: none;
+}
+#touch.simple #actions [data-a='attack'] {
+  display: block;
+  right: 0;
+  bottom: 0;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  font-size: 26px;
+}
+#touch.simple #actions [data-a='dodge'] {
+  display: block;
+  right: 108px;
+  bottom: 4px;
+  width: 68px;
+  height: 68px;
+  font-size: 17px;
+}
+#touch.simple #actions [data-a='jump'] {
+  display: block;
+  right: 14px;
+  bottom: 108px;
+  width: 68px;
+  height: 68px;
+  font-size: 15px;
+}
+#touch.simple #actions [data-a='sneak'] {
+  display: block;
+  right: 188px;
+  bottom: 14px;
+  width: 50px;
+  height: 50px;
+  font-size: 14px;
+}
+#actions [data-a='sneak'].on {
+  background: #d5ff66;
+  color: #142306;
+}
+#touch.simple #pad {
+  width: 128px;
+  height: 128px;
+}
+#touch.simple #pad i {
+  margin: 34px;
+  width: 56px;
+  height: 56px;
+}
