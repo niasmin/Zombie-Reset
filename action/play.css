@@ -403,3 +403,19 @@ dialog input {
     left: 55%;
   }
 }
+body.joy :focus {
+  outline: 3px solid var(--acid);
+  outline-offset: 3px;
+}
+#joyNote {
+  position: fixed;
+  z-index: 9;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  font-size: 15px;
+  background: #0c1118e6;
+  border-bottom: 2px solid var(--acid);
+  pointer-events: none;
+}

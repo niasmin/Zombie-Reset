@@ -63,7 +63,7 @@ $('start').onclick=async()=>{
 }
 function act(a,props={}){acts.push({a,...props});if(mode==='ws'&&ws.readyState===1)send()}
 function packet(){
- let dx=joy?.x||(+!!keys.d-!!keys.a),dy=joy?.y||(+!!keys.s-!!keys.w)
+ let dx=joy?.x||padMove.x||(+!!keys.d-!!keys.a),dy=joy?.y||padMove.y||(+!!keys.s-!!keys.w)
  if(modal.open||document.activeElement===$('say'))dx=dy=0
  return {seq:++seq,dx,dy,acts:acts.splice(0,10)}
 }
@@ -137,7 +137,7 @@ $('bag').onclick=()=>{
  modal.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{act('buy',{item:b.dataset.buy});modal.close()})
 }
 $('menu').onclick=()=>{
- pop('ระบบ','<em>'+roles[me.c]+'</em><p>'+info[me.c]+'</p><p>WASD / แตะพื้นหรือลากเพื่อเดิน<br>Space / แตะศัตรูเพื่อโจมตีต่อเนื่อง<br>Q พลังหมู่　E โล่และฟื้นพลัง　R ยา<br>แตะกล่อง ผลึก หรือเสาสื่อสารเพื่อเก็บ<br>หลบวงแดงของบอสก่อนที่พลังจะปะทุ</p><button class="wide" id="journal">บันทึกเนื้อเรื่อง</button><button class="wide" id="snd">เสียง '+(sound?'เปิด':'ปิด')+'</button><button class="wide" id="exit">กลับหน้าหลัก</button>')
+ pop('ระบบ','<em>'+roles[me.c]+'</em><p>'+info[me.c]+'</p><p>WASD / แตะพื้นหรือลากเพื่อเดิน<br>Space / แตะศัตรูเพื่อโจมตีต่อเนื่อง<br>Q พลังหมู่　E โล่และฟื้นพลัง　R ยา<br>แตะกล่อง ผลึก หรือเสาสื่อสารเพื่อเก็บ<br>หลบวงแดงของบอสก่อนที่พลังจะปะทุ</p><p>จอย Xbox / PlayStation<br>ก้านซ้ายเดิน　A/✕ โจมตี　X/□ พลังหมู่<br>B/○ โล่　Y/△ ยา　Start เมนู　Select ภารกิจ<br>LB เดินทาง　RB กระเป๋า　↑ ปาร์ตี้<br>ในเมนูใช้ปุ่มทิศทางเลือก A ตกลง B ปิด</p><button class="wide" id="journal">บันทึกเนื้อเรื่อง</button><button class="wide" id="snd">เสียง '+(sound?'เปิด':'ปิด')+'</button><button class="wide" id="exit">กลับหน้าหลัก</button>')
  $('journal').onclick=chapters;$('snd').onclick=()=>{audio();modal.close()};$('exit').onclick=()=>location.reload()
 }
 $('chat').onsubmit=e=>{e.preventDefault();if($('say').value)act('talk',{text:$('say').value});$('say').value='';$('say').blur()}
@@ -153,6 +153,47 @@ document.onkeydown=e=>{
 }
 document.onkeyup=e=>{delete keys[e.code.slice(-1).toLowerCase()];send()}
 window.onblur=()=>{keys={};joy=null;$('stick').hidden=true}
+// Controllers follow the browser's standard Gamepad layout (Xbox / PlayStation).
+let padMove={x:0,y:0},padPrev=[],padNav=0
+const padAxis=v=>Math.abs(v)<.2?0:(v-Math.sign(v)*.2)/.8
+function padItems(scope){return[...scope.querySelectorAll('button,a[href],input,select')].filter(b=>!b.disabled&&b.getClientRects().length&&!b.closest('[hidden]'))}
+function padFocus(scope,dx,dy){
+ let all=padItems(scope),now=document.activeElement;if(!all.length)return
+ if(!all.includes(now)){(all.find(b=>b.classList.contains('prime'))||all[0]).focus();return}
+ let a=now.getBoundingClientRect(),best,score=1/0
+ for(let b of all){if(b===now)continue;let r=b.getBoundingClientRect(),x=r.x+r.width/2-a.x-a.width/2,y=r.y+r.height/2-a.y-a.height/2,along=x*dx+y*dy,side=Math.abs(x*dy-y*dx);if(along>1&&along+side*2.5<score){score=along+side*2.5;best=b}}
+ if(best){best.focus();best.scrollIntoView({block:'nearest'})}
+}
+function padPoll(now){
+ requestAnimationFrame(padPoll)
+ let g=[...(navigator.getGamepads?.()||[])].find(g=>g?.connected)
+ if(!g){if(padMove.x||padMove.y){padMove={x:0,y:0};send()}return}
+ let held=g.buttons.map(b=>b.pressed||b.value>.5),prev=padPrev,hit=i=>held[i]&&!prev[i],lx=padAxis(g.axes[0]||0),ly=padAxis(g.axes[1]||0)
+ if(held.some((v,i)=>v&&!prev[i])||lx||ly)document.body.classList.add('joy')
+ padPrev=held
+ let typing=document.activeElement?.matches('input:not([type=checkbox]),textarea')
+ if(modal.open||!joined){
+  if(padMove.x||padMove.y){padMove={x:0,y:0};send()}
+  let scope=modal.open?modal:document,dx=(held[15]?1:0)-(held[14]?1:0)||Math.round(lx),dy=(held[13]?1:0)-(held[12]?1:0)||Math.round(ly)
+  if(dx||dy){if(now>=padNav){padFocus(scope,dx,dy);padNav=now+(padNav?160:380)}}else padNav=0
+  if(hit(0)&&padItems(scope).includes(document.activeElement)){if(typing&&$('join'))$('join').click();else document.activeElement.click()}
+  if(modal.open&&(hit(1)||hit(9))){if(typing)document.activeElement.blur();else modal.close()}
+  return
+ }
+ if(typing){if(hit(1)||hit(0))document.activeElement.blur();return}
+ let x=Math.round(lx*10)/10,y=Math.round(ly*10)/10
+ if(x!==padMove.x||y!==padMove.y){padMove={x,y};send()}
+ ;[0,2,1,3].forEach((b,i)=>{if(hit(b))act('skill',{i})})
+ if(hit(9))$('menu').click()
+ if(hit(8))$('quest').click()
+ if(hit(4)||hit(14))$('where').click()
+ if(hit(5)||hit(15))$('bag').click()
+ if(hit(12))$('team').click()
+}
+addEventListener('gamepadconnected',e=>{document.body.classList.add('joy');toast('เชื่อมต่อจอยแล้ว • '+e.gamepad.id.split('(')[0].trim())})
+addEventListener('gamepaddisconnected',()=>{padPrev=[];padMove={x:0,y:0};send();toast('จอยหลุดการเชื่อมต่อ')})
+addEventListener('pointerdown',()=>document.body.classList.remove('joy'))
+requestAnimationFrame(padPoll)
 // Pixel characters use independent leg, torso, hair and energy layers.
 function sprite(g,x,y,a,step,dir,scale=1){
  let monster=a.type!=null,boss=a.type===2,elite=a.type===1,c=a.c||0
