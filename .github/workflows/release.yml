@@ -1,0 +1,44 @@
+name: Package RESET Online v1.0.0
+on:
+  workflow_dispatch:
+    inputs:
+      drive_id:
+        description: Public Drive file ID for the original story video
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Assemble and verify game
+        env:
+          DRIVE_ID: ${{ inputs.drive_id }}
+        run: |
+          echo "::add-mask::$DRIVE_ID"
+          mkdir ResetOnline
+          git archive HEAD | tar -x -C ResetOnline
+          cd ResetOnline
+          npm ci --ignore-scripts --no-audit
+          node --check game.js
+          node --check server.cjs
+          curl -fsSL --retry 3 -G --data-urlencode "id=$DRIVE_ID" --data 'export=download&confirm=t' https://drive.usercontent.google.com/download -o story.mp4
+          echo 'f992b48ce5a289f2f68e4ef5b13f6fa5ac2b657472eb0da2ae3ab02d0fe5c8e5  story.mp4' | sha256sum -c -
+          cd ..
+          zip -0qr ResetOnline.zip ResetOnline -x 'ResetOnline/.github/*'
+          unzip -tq ResetOnline.zip
+      - name: Attach to draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view v1.0.0 --json isDraft --jq .isDraft)" = true
+          gh release upload v1.0.0 ResetOnline/story.mp4 ResetOnline.zip --clobber
