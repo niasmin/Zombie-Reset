@@ -149,6 +149,8 @@ for(const asset of fs.readdirSync('action/assets')){
 }
 for(let f of ['location.js','art.js','actor.js','world.js','sim.mjs','play.css','play.js','dusk.png'])files['/action/'+f]='action/'+f
 for(let f of ['cover.png','street.png','lab.png','regular.ttf','bold.ttf','style.css','game.js','quests.json','story.mp4'])files['/'+f]=f
+for(const [url,file] of Object.entries(require('./scripts/defense-files.cjs')())) files['/'+url]=file
+files['/defense/']='defense/index.html'
 if(process.env.RESET_DOWNLOAD_DIR){
  for(const name of ['ResetAction.zip','ResetOnline.zip','Reset.zip']){
   files['/'+name]=require('node:path').join(process.env.RESET_DOWNLOAD_DIR,name)
@@ -158,6 +160,7 @@ if(process.env.RESET_DOWNLOAD_DIR){
 function allowed(q){try{return !q.headers.origin||[q.headers.host,q.headers['x-forwarded-host'],process.env.PREVIEW_HOST].includes(new URL(q.headers.origin).host)}catch{return false}}
 const server=http.createServer(async(q,r)=>{
  let route=q.url.split('?')[0]
+ if(route==='/defense'){r.writeHead(302,{Location:'/defense/'});r.end();return}
  if(route==='/sync'&&q.method==='POST'&&allowed(q)){
  try{let raw='';q.setEncoding('utf8');for await(let chunk of q){raw+=chunk;if(raw.length>5000)throw Error()}
  let o=JSON.parse(raw),p=players.get(hash(o.key))
@@ -167,7 +170,7 @@ const server=http.createServer(async(q,r)=>{
  let n=fs.statSync(f).size,m=/bytes=(\d+)-(\d*)/.exec(q.headers.range||''),start=m?+m[1]:0,end=m&&m[2]?Math.min(n-1,+m[2]):n-1
  if(start>end){r.writeHead(416);return r.end()}
  if(m)r.setHeader('Content-Range','bytes '+start+'-'+end+'/'+n)
- let mime={glb:'model/gltf-binary',jpg:'image/jpeg',mjs:'text/javascript',mp4:'video/mp4',html:'text/html; charset=utf-8',zip:'application/zip',js:'text/javascript',css:'text/css',ttf:'font/ttf',json:'application/json',png:'image/png'}
+ let mime={bin:'application/octet-stream',webp:'image/webp',md:'text/plain; charset=utf-8',txt:'text/plain',woff2:'font/woff2',svg:'image/svg+xml',mp3:'audio/mpeg',glb:'model/gltf-binary',jpg:'image/jpeg',mjs:'text/javascript',mp4:'video/mp4',html:'text/html; charset=utf-8',zip:'application/zip',js:'text/javascript',css:'text/css',ttf:'font/ttf',json:'application/json',png:'image/png'}
  r.writeHead(m?206:200,{'Content-Type':mime[f.split('.').pop()],'Content-Length':end-start+1,'Accept-Ranges':'bytes','Cache-Control':'no-cache'})
  if(q.method==='HEAD')return r.end()
  let stream=fs.createReadStream(f,{start,end});stream.pipe(r);r.on('close',()=>stream.destroy())

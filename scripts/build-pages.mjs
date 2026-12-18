@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
+import defenseFiles from './defense-files.cjs'
 const dest = resolve(process.argv[2] || 'dist')
 if (existsSync(dest))
   throw Error(
@@ -55,6 +56,7 @@ copy(
   'utils/BufferGeometryUtils.js',
 )
 copy('node_modules/three/examples/jsm/utils/BufferGeometryUtils.js', 'merge.js')
+for(const [dest,src] of Object.entries(defenseFiles()))copy(src,dest)
 put('.nojekyll', '')
 put(
   'index.html',
@@ -63,6 +65,7 @@ put(
     .replace('href="/style.css"', 'href="./style.css"')
     .replace('/action/play.css', './play.css')
     .replace('/action/play.js', './play.js')
+    .replace('href="/defense/"', 'href="./defense/"')
     .replace('/action/three.js', './three.module.min.js')
     .replace('เล่นกับเพื่อน', 'วิธีเล่นกับเพื่อน')
     .replace(

@@ -1,0 +1,174 @@
+import {guns,clamp} from './sim.mjs'
+const names='wind voices rack side dirtL dirtR woodL woodR z1 z2 z3 pistol rifle auto boom'.split(' ')
+export function sound(){
+ let ctx,master,noise,listener,side=0,lastAmbient=-10,fireTime=0,narration,level=.75
+ const clips={},streams=new Map(),pending=new Map()
+ const jitter=()=>.94+Math.random()*.12
+ const ready=Promise.all(names.map(async id=>{
+  try{
+   let res=await fetch(new URL('./sound/'+id+'.mp3',import.meta.url))
+   if(res.ok)pending.set(id,await res.arrayBuffer())
+  }catch{}
+ }))
+ function position(source,p){
+  const dx=p.x-listener.x,dz=p.z-listener.z
+  const d=Math.hypot(dx,dz)||.01
+  const offset=(dx*Math.cos(listener.yaw)+dz*Math.sin(listener.yaw))/d
+  source.pan.pan.setTargetAtTime(.92*offset,ctx.currentTime,.02)
+  const f=Math.min(1,source.radius/(1+d*.88))
+  source.gain.gain.setTargetAtTime(source.vol*f,ctx.currentTime,.018)
+  source.filter.frequency.setTargetAtTime(1900+15800*f,ctx.currentTime,.02)
+ }
+ function channel(volume,origin,radius){
+  const gain=ctx.createGain()
+  gain.connect(master)
+  gain.gain.value=volume
+  const c={in:gain,vol:volume,radius,gain,origin}
+  if(origin&&listener){
+   c.pan=ctx.createStereoPanner()
+   c.filter=ctx.createBiquadFilter()
+   c.filter.type='lowpass'
+   c.filter.connect(c.pan).connect(gain)
+   c.in=c.filter
+   position(c,origin)
+   c.gain.gain.value=volume*Math.min(1,radius/(1+Math.hypot(origin.x-listener.x,origin.z-listener.z)*.88))
+   c.pan.pan.value=.86*Math.sin(Math.atan2(origin.x-listener.x,listener.z-origin.z)-listener.yaw)
+   c.filter.frequency.value=Math.min(20100,2200+17000*c.gain.gain.value/volume)
+  }
+  return c
+ }
+ function play(id,vol=.5,speed=1,origin,radius=4,delay=0,loop=false,offset=0,duration){
+  if(!clips[id]||!ctx)return
+  const chan=channel(vol,origin,radius)
+  const src=ctx.createBufferSource()
+  src.buffer=clips[id];src.loop=loop
+  src.playbackRate.value=speed;src.connect(chan.in)
+  src.start(ctx.currentTime+delay,offset,duration)
+  if(loop)streams.set(id,chan)
+  return src
+ }
+ function tone(f,h,length,amp,delay=0,origin,noiseOnly=false){
+  if(!ctx)return
+  const at=ctx.currentTime+delay
+  const ch=channel(amp,origin,4)
+  const env=ctx.createGain()
+  env.gain.setValueAtTime(.005,at)
+  env.gain.exponentialRampToValueAtTime(1,at+.003)
+  env.gain.exponentialRampToValueAtTime(.001,at+length)
+  env.connect(ch.in)
+  let o
+  if(noiseOnly){
+   o=ctx.createBufferSource();o.buffer=noise;o.loop=true
+   const filter=ctx.createBiquadFilter()
+   filter.type='bandpass'
+   filter.frequency.value=f
+   filter.frequency.exponentialRampToValueAtTime(h,at+length)
+   o.connect(filter);filter.connect(env)
+  }else{
+   o=ctx.createOscillator()
+   o.frequency.setValueAtTime(f,at);o.frequency.exponentialRampToValueAtTime(h,at+length)
+   o.connect(env)
+  }
+  o.start(at);o.stop(at+length+.024)
+ }
+ function click(n=1,delay=0,p){
+  tone(3900*n,1800*n,.055,.24,delay,p,true)
+  tone(910*n,520*n,.064,.071,delay+.01,p)
+ }
+ function action(type,a){
+  if(!ctx||ctx.state!=='running')return
+  switch(type){
+   case 'cancel':narration?.stop();break
+   case 'inspect':play('rack',.16,jitter(),a,3.8);break
+   case 'shot':
+    play(a.id,.78,jitter())
+    tone(a.id==='rifle'?122:99,37,.22,a.id==='pistol'?.25:.45)
+    if(a.id==='rifle')play('rack',.26,1.18,null,1,.22,false,1.12,.4)
+    if(!a.victim&&a.dist<40)tone(2480,168,.28,.44,.053,a.point,true)
+    break
+   case 'cover':play(a.g.gun,.31,jitter(),a.g,4.12);break
+   case 'growl': play('z'+(a.id%3+1),.44,.77+Math.random()*.29,a,7.4);break
+   case 'hit':
+    if(a.player){
+     tone(1360,340,.091,.23,0,undefined,true)
+     if(a.kill)tone(a.critical?1700:880,360,.13,.092,.036)
+    }
+    tone(468,94,.18,.48,0,a.point,true)
+    if(a.kill&&Math.random()<.32)play('z'+(1+a.m.id%3),.24,1.14,a.point)
+    break
+   case 'step':{
+    side=1-side
+    play((a.wood?'wood':'dirt')+(side?'L':'R'),.29,jitter())
+    if(a.wood)tone(156,82,.17,.065)
+    break
+   }
+   case 'swap':
+   case 'pin':click(.76);click(1.21,.14);break
+   case 'empty':click(.7);break
+   case 'reload':
+    narration?.stop()
+    narration=play(a.id==='pistol'?'side':'rack',.41,1.56/guns[a.id].reload)
+    break
+   case 'loaded': click(.85);break
+   case 'toss': tone(790,112,.24,.16,0,undefined,true);break
+   case 'bounce': click(.45,0,a);break
+   case 'strike':tone(118,46,.48,.38,0,a);tone(1310,173,.31,.57,.018,a,true);break
+   case 'blast':
+    play('boom',1.18,.95,a,17)
+    tone(94,28,.82,.83,0,a);tone(459,78,.7,.64,0,a,true)
+    break
+   case 'raid':
+    for(let j=0;j<3;j++)tone(241,379,.79,.17,j*.61)
+    break
+   case 'bonus':for(let i=0;i<3;i++)tone([392,494,587][i],392,.46,.092,i*.11);break
+   case 'buy': click(1.03);tone(980,1270,.21,.096,.05);break
+   case 'lost': tone(157,38,3,.28);break
+  }
+ }
+ async function resume(player){
+  listener=player
+  if(!window.AudioContext)return
+  if(ctx){await ctx.resume();return}
+  ctx=new AudioContext({latencyHint:'interactive'})
+  master=ctx.createGain()
+  const limiter=ctx.createDynamicsCompressor()
+  limiter.threshold.value=-13;limiter.ratio.value=5
+  limiter.attack.value=.002;limiter.release.value=.17
+  master.gain.value=level;master.connect(limiter);limiter.connect(ctx.destination)
+  noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
+  const samples=noise.getChannelData(0)
+  for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
+  await ctx.resume()
+  await ready
+  await Promise.all([...pending].map(async([key,bytes])=>{
+   try{clips[key]=await ctx.decodeAudioData(bytes)}catch{}
+  }))
+  pending.clear()
+  play('wind',.235,1,null,1,0,true)
+  play('voices',.21,.936,{x:-5.3,z:-2.8},2.21,0,true)
+  clips.campfire=clips.voices
+  play('campfire',.2,1.032,{x:4.45,z:3.04},2.15,0,true,8.21)
+ }
+ function update(s){
+  if(!ctx||ctx.state!=='running')return
+  listener=s.player
+  for(let [id,ch] of streams)if(ch.origin){
+   ch.vol=s.phase==='prep'&&s.timer>7?.23:.045
+   position(ch,ch.origin)
+  }
+  if(s.time>lastAmbient){
+   let a=Math.random()*Math.PI*2
+   const p={x:Math.cos(a)*62,z:Math.sin(a)*62}
+   play('rifle',.235,.86,p,12)
+   if(Math.random()<.64)play('pistol',.18,.95,p,12,.37)
+   lastAmbient=s.time+9+Math.random()*18
+  }
+  if(s.time>fireTime){
+   tone(900+Math.random()*1100,189,.085+Math.random()*.12,.077,0,{x:4.45,z:3.04},true)
+   fireTime=s.time+.08+Math.random()*.37
+  }
+ }
+ function volume(v){level=clamp(v,0,1);master?.gain.setTargetAtTime(level,ctx.currentTime,.012)}
+ function reset(){narration?.stop();lastAmbient=-10;fireTime=0}
+ return {action,resume,pause:()=>ctx?.suspend(),volume,update,reset}
+}

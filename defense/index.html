@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#101516">
+<title>Last Light · Zombie Reset</title>
+<link rel="icon" href="./sigil.svg">
+<link rel="preload" href="./assets/lookout.jpg" as="image">
+<link rel="preload" href="./assets/Anton.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/"}}</script>
+</head>
+<body data-page="home">
+<svg class="sprite" aria-hidden="true"><defs>
+<symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3v18l15-9z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="5" d="M7 4v16M17 4v16"/></symbol>
+<symbol id="i-skip" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 5v14l9-7zm9 0v14l9-7zM20 5h2v14h-2z"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q9 3 2 4v15q5-1 10 1 4-2 10-1V4Q15 3 12 6v14"/></symbol>
+<symbol id="i-controls" viewBox="0 0 24 24"><path d="M3 6h7m4 0h7M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="12" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+<symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zm13-1q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zm13 1 6 5m-6 0 6-5"/></symbol>
+<symbol id="i-frag" viewBox="0 0 24 24"><path d="M8 9 6 7l5-5 2 1 7 1m-8 1 2 2m-6 4 9 9m-6-11 8 8M8 16l8-8m-6 11 8-8"/><path d="M6 10q-3 4 2 9t11 1q5-6-4-12-2-2-5-1z"/></symbol>
+<symbol id="i-rounds" viewBox="0 0 24 24"><path d="M4 19V8l2-5 2 5v11zm8 0V8l2-5 2 5v11zM3 22h6m2 0h6"/></symbol>
+<symbol id="i-crate" viewBox="0 0 24 24"><path d="M2 6h20v14H2zM2 10h20M6 6v14M18 6v14M10 14h4"/></symbol>
+<symbol id="i-pay" viewBox="0 0 24 24"><path d="M2 6h20v12H2zm3-3h14M5 21h14"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-fire" viewBox="0 0 24 24"><path d="M3 12h5m8 0h5M12 3v5m0 8v5"/><circle cx="12" cy="12" r="7"/></symbol>
+<symbol id="i-aim" viewBox="0 0 24 24"><path d="M1 12h7m8 0h7M12 1v7m0 8v7"/><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="i-reload" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 1 1 4M4 6v6h6"/></symbol>
+</defs></svg>
+<canvas id="game"></canvas>
+<div id="grade"></div><div id="poster"></div><div id="veil"></div>
+<header id="header">
+ <div class="brand"><img src="./sigil.svg" alt="" width="46" height="46"><span>ZOMBIE <b>RESET</b></span></div>
+ <div class="utility">
+  <button class="icon" id="mute" data-tip="sound"><svg><use href="#i-sound"/></svg></button>
+  <button class="icon" id="full" data-tip="full"><svg><use href="#i-expand"/></svg></button>
+ </div>
+</header>
+<main id="menu">
+ <div class="eyebrow"><i></i><span data-i="eyebrow"></span></div>
+ <h1>LAST <em>LIGHT</em></h1>
+ <p data-i="intro"></p>
+ <div class="stack">
+ <button id="start" class="primary" disabled><svg><use href="#i-play"/></svg><span id="startText">Loading</span><span id="loadCount"></span><b id="bar"></b></button>
+ <button id="manual" class="secondary"><svg><use href="#i-book"/></svg><span data-i="manual"></span></button>
+ <button id="settings" class="secondary"><svg><use href="#i-controls"/></svg><span data-i="settings"></span></button>
+ </div>
+ <div id="failure" role="alert" hidden></div>
+</main>
+<footer id="foot"><a href="./CREDITS.md" target="_blank" rel="noopener" data-i="credits"></a><div class="place"><span></span><span data-i="location"></span></div></footer>
+<section id="hud" hidden>
+ <div id="scope" hidden><i></i><b></b><span></span></div>
+ <div id="topLeft">
+  <div class="fort"><img src="./sigil.svg" alt=""><div><div class="row"><b data-i="health"></b><strong id="hp"></strong></div><div class="healthbar"><i id="fill"></i></div></div></div>
+  <div class="cash"><svg><use href="#i-pay"/></svg><span id="cash"></span></div>
+ </div>
+ <div id="wave"><div id="waveTop"></div><b id="status"></b><span id="meta"></span></div>
+ <div id="tactical"><canvas id="map" width="340" height="340"></canvas></div>
+ <button id="pause" class="icon" data-tip="pause"><svg><use href="#i-pause"/></svg></button>
+ <div id="objective"><div id="mission"></div>
+ <button id="skip"><svg><use href="#i-skip"/></svg><span data-i="skip"></span><kbd>Enter</kbd></button></div>
+ <div id="weapon">
+ <div id="ammoRow"><div id="bombs"><svg><use href="#i-frag"/></svg><span id="frags"></span><kbd>G</kbd></div>
+ <div id="ammo"></div><div id="spare"></div></div>
+ <div id="bullets"></div><div id="weaponTitle"></div></div>
+ <div id="supply" hidden><svg><use href="#i-crate"/></svg><span></span></div>
+ <div id="reticle"><i></i><i></i><i></i><i></i></div>
+ <div id="hit"><i></i><i></i><i></i><i></i></div>
+ <div id="feedback"></div>
+ <div id="nearby" hidden></div>
+ <div id="caption" role="status"></div>
+ <div id="callout"></div>
+ <div id="bottom">
+ <button id="shop" hidden><kbd>E</kbd><svg><use href="#i-crate"/></svg><span data-i="open"></span></button>
+ <div id="progress" hidden></div>
+ </div>
+ <div id="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> <span data-i="weapons"></span> <kbd>R</kbd> <span data-i="reload"></span> <kbd>Esc</kbd> <span data-i="pause"></span></div>
+ <div id="touch">
+ <div id="stick"><i></i></div>
+ <button id="nextGun" data-tip="weapons"><svg><use href="#i-rounds"/></svg></button>
+ <button id="nade" data-tip="frag"><svg><use href="#i-frag"/></svg></button>
+ <button id="reload" data-tip="reload"><svg><use href="#i-reload"/></svg></button>
+ <button id="aim" data-tip="aim"><svg><use href="#i-aim"/></svg></button>
+ <button id="shoot" data-tip="fire"><svg><use href="#i-fire"/></svg></button>
+ </div>
+</section>
+<div id="shade" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
+ <div class="row"><div class="eyebrow"><i></i><span id="tag"></span></div><button class="icon" id="close" data-tip="back"><svg><use href="#i-close"/></svg></button></div>
+ <h2 id="heading"></h2>
+ <div id="content"></div>
+</section></div>
+<noscript>Enable JavaScript to play Last Light.</noscript>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
