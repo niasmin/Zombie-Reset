@@ -50,6 +50,11 @@ export function buildActor(scene, a, index) {
     ? ['#55423d', '#4a4940', '#48434b', '#6a6256'][index % 4]
     : '#292e32'
   skin = enemy ? '#86766b' : '#cca187'
+  if (a.ally) {
+    light = '!#59ffef'
+    cloth = '#226167'
+    skin = '#7a9189'
+  }
   const surfaceBody = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.69,
@@ -695,6 +700,7 @@ export function buildActor(scene, a, index) {
     crouch = 0
   let lastX = a.x,
     lastZ = a.z,
+    deathTime = 0,
     hitLean = 0
   const smooth = (u) => u * u * (3 - 2 * u)
   const damp = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt))
@@ -722,7 +728,10 @@ export function buildActor(scene, a, index) {
       air = a.vy !== 0 && a.y > ground + 0.09,
       climb = a.climb > 0
     let swing = a.swing
-        ? 1 - a.swing / (enemy ? 0.36 : a.combo === 3 ? 0.52 : 0.34)
+        ? Math.max(
+            0,
+            1 - a.swing / (enemy ? 0.36 : a.combo === 3 ? 0.53 : 0.34),
+          )
         : 0,
       punch = Math.sin(PI * Math.pow(swing, 0.69)),
       side = a.combo === 2 ? -1 : 1
@@ -759,8 +768,9 @@ export function buildActor(scene, a, index) {
     head.rotation.z = enemy ? 0.16 + 0.08 * breath : 0
     head.rotation.y =
       -chest.rotation.y * 0.44 + Math.sin(t * 0.93 + index) * 0.106
+    deathTime = fall ? deathTime + dt : 0
     if (fall) {
-      let f = enemy ? Math.min(1, (1.4 - a.dead) * 2.4) : 1
+      let f = enemy ? Math.min(1, deathTime * 2.4) : 1
       body.rotation.x = f * 1.56
       body.position.y -= 0.78 * f
     }
@@ -843,16 +853,25 @@ export function buildActor(scene, a, index) {
       side * (swing - 0.5) * 3.4 + 0.43,
       0,
     )
-    trail.material.opacity = 0.07 * punch
-    warning.visible = !!a.wind
+    const surge = !enemy && a.heavyCD > 2.95
+    trail.material.opacity = (surge ? 0.4 : 0.07) * punch
+    trail.scale.setScalar(surge ? 1.4 : 1)
+    if (!enemy) trail.material.color.set(surge ? 0x66e9ff : 0xcbff58)
+    warning.visible = !!a.wind || !!(a.ally && a.hp)
+    warning.material.color.set(
+      a.ally ? 0x51ffea : a.wind < 0.48 ? 0xffdb45 : 0xff5230,
+    )
     warning.position.set(a.x, 0.047, a.z)
-    warning.scale.setScalar(boss ? 3.9 : 2.45)
-    warning.material.opacity = 0.3 + wind * 0.68
+    warning.scale.setScalar(a.ally ? 0.62 : boss ? 3.9 : 2.45)
+    warning.material.opacity = a.ally ? 0.84 : 0.3 + wind * 0.68
     root.visible = shade.visible = !enemy || !!a.hp || a.dead > 0
   }
   return {
     pose,
     root,
+    hide() {
+      root.visible = shade.visible = cast.visible = warning.visible = false
+    },
     remove() {
       scene.remove(root, shade, trail, warning, cast)
     },

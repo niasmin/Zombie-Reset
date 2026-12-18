@@ -1,3 +1,4 @@
+import { nearby } from './sim.mjs'
 import * as T from 'three'
 import {
   V,
@@ -40,6 +41,122 @@ function sign(parent, s, x, y, z, w, h, yaw, col) {
   )
   o.rotation.y = yaw
 }
+function cityscape(scene, m, w, r) {
+  const front = new T.MeshStandardMaterial({
+    map: surface('facade.png'),
+    roughness: 0.95,
+    color: 0xbdb5aa,
+  })
+  const pane = new T.PlaneGeometry(10, 12)
+  for (const tower of w.blocks.filter((b) => b.k === 'tower')) {
+    const { x, z, h } = tower
+    let b = group(m, x, 0, z)
+    box(b, '#6d625c', 0, h / 2, 0, 9.98, h, 9.98)
+    for (let i = 0; i < 4; i++) {
+      const side = group(b)
+      side.rotation.y = (i * PI) / 2
+      if (i % 2 && Math.abs(x) === 23 && Math.sign(x) === (i === 1 ? -1 : 1)) {
+        const facade = group(side, 0, 0, 5)
+        ruin(facade, h, r)
+      } else {
+        for (let y = 0; y < h; y += 12) {
+          let section = mesh(side, pane, front, 0, y + 6, 5.01)
+          section.receiveShadow = true
+          if (r() < 0.5) section.scale.x = -1
+          box(side, '#5a5855', 0, y + 11.92, 5, 10.3, 0.24, 0.48)
+        }
+      }
+    }
+    box(b, '#403937', 1, h + 0.65, -2, 3, 1.3, 2)
+    tube(b, '#2c2524', V(2, h, 1), V(2, h + 3.9, 1), 0.072)
+  }
+  // Evacuation fence and distant skyline beyond the playable streets.
+  for (let i = 0; i < 4; i++) {
+    const side = group(m)
+    side.rotation.y = (i * PI) / 2
+    for (let j = -6; j <= 6; j++) {
+      let h = 12 * (1 + Math.floor(r() * 3)),
+        x = j * 10
+      let b = group(side, x, 0, -72 - r() * 7)
+      box(b, '#4e5057', 0, h / 2, -5, 10, h, 10)
+      for (let y = 6; y < h; y += 12) mesh(b, pane, front, 0, y, 0.02)
+      box(side, '#67615b', x, 1.15, -62, 9.9, 2.3, 0.8)
+      box(side, '#3c4044', x, 2, -62, 0.17, 5, 0.2)
+      for (const y of [2.65, 3.25, 3.85, 4.45])
+        box(side, '#342f2b', x, y, -62, 10, 0.033, 0.033)
+      box(side, '!#e99f45', x, 4.54, -62, 0.24, 0.2, 0.24)
+    }
+  }
+  for (const [i, d] of w.items.entries()) {
+    const b = group(m, d.x, 0, d.z)
+    b.rotation.y = d.z > 0 ? PI : 0
+    const col = '!' + d.color
+    for (let s of [-1, 1]) {
+      box(b, '#423934', s * 4, 3.7, 0, 0.32, 7.4, 0.4)
+      box(b, col, s * 4, 4.4, 0.23, 0.1, 4, 0.05)
+    }
+    box(b, '#333c41', 0, 6.7, 0, 8.6, 1.8, 0.41)
+    sign(b, d.name, 0, 6.7, 0.23, 7.6, 1.65, 0, d.color)
+    sign(b, d.name, 0, 6.7, -0.23, 7.6, 1.65, PI, d.color)
+    if (i === 0) {
+      box(b, col, 0, 9, 0, 3, 0.8, 0.44)
+      box(b, col, 0, 9, 0, 0.8, 3, 0.44)
+    } else if (i === 1) {
+      for (let k = -7; k <= 7; k++) {
+        box(
+          b,
+          k % 2 ? '#993918' : '#bb9a63',
+          k * 0.56,
+          5.57,
+          0,
+          0.56,
+          0.135,
+          5.6,
+        ).rotation.x = 0.14
+        box(
+          b,
+          k % 2 ? '#993918' : '#bb9a63',
+          k * 0.56,
+          4.95,
+          2.72,
+          0.55,
+          0.54,
+          0.06,
+        )
+      }
+    } else if (i === 2) {
+      for (let j = 0; j < 3; j++) {
+        let hoop = mesh(
+          b,
+          new T.TorusGeometry(1.65, 0.052, 5, 32),
+          col,
+          0,
+          9.5,
+          0,
+        )
+        hoop.rotation.set(PI * 0.4, (j * PI) / 3, 0, 'YXZ')
+      }
+      mesh(b, new T.OctahedronGeometry(0.85), col, 0, 9.5, 0)
+    } else {
+      for (let s of [-1, 1]) {
+        tube(b, '#4d4549', V(3 * s, 7.4, 0), V(3 * s, 13, 0), 0.38, 0.15)
+        for (let j = 0; j < 5; j++)
+          box(b, col, s * 3, 9 + j * 0.72, 0, 0.98, 0.11, 0.96)
+      }
+    }
+  }
+  // A pulsing light on the nearest active relay also catches on wet asphalt.
+  const lamp = new T.PointLight(0xaaffdf, 120, 14, 1.8)
+  scene.add(lamp)
+  return (t) => {
+    const p = w.heroes[0]
+    let near = nearby(p, w.items, 20, (d) => !d.done)
+    lamp.position.set(near?.x ?? 0, 3.2, near?.z ?? -50)
+    lamp.color.set(near?.color ?? '#f881ee')
+    lamp.intensity = near || w.n >= 4 ? 148 + 28 * Math.sin(t * 3) : 0
+  }
+}
+
 export function stage(scene, w) {
   let lab = w.ch >= 10 && w.ch !== 19 && w.ch !== 14,
     r = seeded(w.ch + 101),
@@ -87,6 +204,16 @@ export function stage(scene, w) {
     near: 0.2,
     far: 105,
   })
+  if (w.free) {
+    sun.position.multiplyScalar(2.45)
+    Object.assign(sun.shadow.camera, {
+      left: -82,
+      right: 82,
+      top: 82,
+      bottom: -82,
+      far: 220,
+    })
+  }
   sun.shadow.mapSize.set(1536, 1536)
   sun.shadow.normalBias = 0.035
   sun.shadow.bias = -0.00035
@@ -118,11 +245,19 @@ export function stage(scene, w) {
     piles.receiveShadow = true
     scene.add(piles)
   }
-  let ground = mesh(scene, new T.PlaneGeometry(48, 84), road, 0, 0, -4)
+  let ground = mesh(
+    scene,
+    w.free ? new T.PlaneGeometry(146, 146) : new T.PlaneGeometry(48, 84),
+    road,
+    0,
+    0,
+    -4,
+  )
   ground.rotation.x = -PI / 2
   ground.receiveShadow = true
   let m = staticWorld
   avenue(scene, w, lab)
+  const lights = w.free ? cityscape(scene, m, w, r) : null
   for (let i = 0; i < 475; i++) {
     let x = (r() - 0.5) * 33,
       z = r() * 57 - 32,
@@ -143,7 +278,7 @@ export function stage(scene, w) {
   }
   // Building fronts, shattered panes, raised balconies and utility lines.
   for (let side of [-1, 1]) {
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; !w.free && i < 9; i++) {
       let h = lab ? 13 : 12 + Math.floor(r() * 2.7) * 12,
         z = i * 10 - 44
       let b = group(m, side * (18 + r()), 0, z)
@@ -250,35 +385,36 @@ export function stage(scene, w) {
       for (let x of [-8, 8]) box(m, '!#9bdbff', x, 12.09, z, 10, 0.11, 0.52)
     }
   }
-  for (let z of [-34, 26]) {
-    for (let x = -16; x < 17; x += 4) {
-      box(m, '#44434a', x, 1.76, z, 3.96, 0.61, 0.29)
-      for (let j = 0; j < 6; j++)
-        box(
-          m,
-          '#ce8b45',
-          x - 1.6 + j * 0.6,
-          1.76,
-          z,
-          0.27,
-          0.7,
-          0.31,
-        ).rotation.z = 0.35
+  if (!w.free)
+    for (let z of [-34, 26]) {
+      for (let x = -16; x < 17; x += 4) {
+        box(m, '#44434a', x, 1.76, z, 3.96, 0.61, 0.29)
+        for (let j = 0; j < 6; j++)
+          box(
+            m,
+            '#ce8b45',
+            x - 1.6 + j * 0.6,
+            1.76,
+            z,
+            0.27,
+            0.7,
+            0.31,
+          ).rotation.z = 0.35
+      }
+      for (let x of [-6, 6]) box(m, '#39363a', x, 3, z, 0.45, 6, 0.46)
+      sign(
+        m,
+        lab ? 'N E X U S' : 'QUARANTINE',
+        0,
+        5.1,
+        z,
+        11.8,
+        2.03,
+        z > 0 ? PI : 0,
+        lab ? '#95faff' : '#ffc370',
+      )
     }
-    for (let x of [-6, 6]) box(m, '#39363a', x, 3, z, 0.45, 6, 0.46)
-    sign(
-      m,
-      lab ? 'N E X U S' : 'QUARANTINE',
-      0,
-      5.1,
-      z,
-      11.8,
-      2.03,
-      z > 0 ? PI : 0,
-      lab ? '#95faff' : '#ffc370',
-    )
-  }
-  if (!lab) {
+  if (!lab && !w.free) {
     // Derelict towers beyond the evacuation line.
     for (let s of [-1, 1])
       for (let i = 0; i < 6; i++) {
@@ -317,6 +453,7 @@ export function stage(scene, w) {
       }
     }
   for (let b of w.blocks) {
+    if (b.k === 'tower') continue
     let o = group(m, b.x, 0, b.z),
       { w: x, d: z, h, k } = b
     let base = shadow(scene, 1)
@@ -492,7 +629,7 @@ export function stage(scene, w) {
       mesh(
         o,
         new T.OctahedronGeometry(0.54),
-        '!#e5aaff',
+        w.free ? '!' + a.color : '!#e5aaff',
         0,
         0,
         0,
@@ -503,12 +640,29 @@ export function stage(scene, w) {
     batch(o)
     return o
   })
+  const warm = new T.Color(0xffdeb0),
+    cool = new T.Color(0x96bfff)
+  const dusk = new T.Color(0xb8ae9e),
+    night = new T.Color(0x324566)
+  const twilight = new T.Color(0x788bba)
   return (t, camera) => {
+    if (lights) {
+      lights(t)
+      const evening = 0.5 - 0.5 * Math.cos((w.time * PI) / 105)
+      scene.fog.color.copy(dusk).lerp(night, evening)
+      scene.fog.density = 0.021 + evening * 0.004
+      sun.color.copy(warm).lerp(cool, evening)
+      sun.intensity = 4.15 - evening * 2.67
+      sky.material.color.set(0xffffff).lerp(twilight, evening)
+      sky.rotation.y = 1.922 + 0.0017 * w.time
+      rim.intensity = 0.7 + evening * 0.35
+      motes.position.z = camera.position.z
+    }
     road.userData.clock.value = t
-    rain(t)
+    rain(t, camera)
     if (sky) sky.position.copy(camera.position).y += 9
     motes.position.y = Math.sin(t * 0.36) * 1.15
-    motes.position.x = Math.cos(t * 0.28) * 2
+    motes.position.x = Math.cos(t * 0.28) * 2 + (w.free ? camera.position.x : 0)
     objects.forEach((o, i) => {
       o.visible = !w.items[i].done
       o.rotation.y = t * 0.89
