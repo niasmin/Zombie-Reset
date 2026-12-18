@@ -82,22 +82,23 @@ export function avenue(scene, w, lab) {
     mark.scale.set(w, d, 1)
     mark.position.set(x, 0.015, z)
   }
-  for (let z of [-34, 26]) {
-    for (let x = -16; x <= 16; x += 4) {
-      place(
-        scene,
-        'concrete_road_barrier_02',
-        x,
-        0,
-        z,
-        3.97,
-        1.45,
-        1,
-        (random() - 0.5) * 0.16,
-      )
-      shadowAt(x, z, 5, 2.15)
+  if (!w.free)
+    for (let z of [-34, 26]) {
+      for (let x = -16; x <= 16; x += 4) {
+        place(
+          scene,
+          'concrete_road_barrier_02',
+          x,
+          0,
+          z,
+          3.97,
+          1.45,
+          1,
+          (random() - 0.5) * 0.16,
+        )
+        shadowAt(x, z, 5, 2.15)
+      }
     }
-  }
   for (let b of w.blocks) {
     if (b.k === 'car' && !lab)
       place(
@@ -203,6 +204,19 @@ export function pavement(lab) {
  vec3 wear=texture2D(cracks,p*.089).xyz*2.-1.;
  vec2 n=(tex.xy*.45+wear.xy*.51)*(1.-.94*film);
  n+=.002*vec2(sin(p.x*64.+time*4.),cos(p.y*80.+time*4.));
+ ${
+   lab
+     ? ''
+     : `
+ // Circular wave fronts spread from independent raindrops on puddles.
+ vec2 cells=p*2.25;
+ vec2 local=fract(cells)-.5;
+ float phase=fract(time*1.4+fract(sin(dot(floor(cells),vec2(123.4,93.1)))*3481.3));
+ float wave=length(local)-phase*.45;
+ float amplitude=(1.-phase)*(1.-smoothstep(.015,.07,abs(wave)));
+ n+=film*local*amplitude*sin(wave*79.)*.21;
+ `
+ }
  vec3 facing=normalize(vec3(n.x,1.,-n.y));
  normal=normalize(mat3(viewMatrix)*facing);
  `,
@@ -322,7 +336,8 @@ export function shower(scene, lab, w) {
   lines.frustumCulled = false
   scene.add(lines)
   let last = 0
-  return (t) => {
+  return (t, camera) => {
+    if (w.free) lines.position.set(camera.position.x, 0, camera.position.z)
     let dt = Math.min(0.09, t - last)
     last = t
     for (let i = 0; i < count; i++) {

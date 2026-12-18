@@ -102,3 +102,50 @@ for (let i = 0; i < 20; i++) {
   console.log(i + 1, w.n, w.over, p.hp)
   assert.equal(w.over, 'win')
 }
+{
+  const { city, guards, checkpoint, capacity } = require('../action/sim.mjs')
+  const w = city(),
+    p = hero('a', 'one')
+  w.heroes.push(p)
+  for (const a of [...w.items, ...w.squad, ...w.enemies])
+    assert.equal(floor(w.blocks, a, 0.27), 0)
+  play(w, 1, 0, 0, ['order'])
+  assert.equal(w.order, 1)
+  const m = w.enemies[0]
+  p.z = m.z + 1.6
+  play(w, 1, 0, 0, ['heavy'])
+  assert.equal(m.hp, 11)
+  play(w, 33)
+  play(w, 1, 0, 0, ['attack'])
+  play(w, 1, 0, 0, ['recruit'])
+  assert.equal(w.squad.length, 2)
+  play(w, 1, 0, 0, ['recruit'])
+  assert.equal(w.squad.length, 2)
+  for (const d of w.items) {
+    for (const a of guards(w, d)) a.hp = 0
+    Object.assign(p, { x: d.x, z: d.z, swing: 0 })
+    play(w, 1, 0, 0, ['use'])
+    assert(d.done)
+  }
+  play(w, 1, 0, 0, ['upgrade'])
+  assert.equal(capacity(w), 4)
+  const restored = city(checkpoint(w))
+  assert.equal(restored.n, 4)
+  assert.equal(restored.squad.length, 2)
+  assert.equal(restored.rank, 2)
+  let boss = w.enemies.find((a) => a.type === 'boss')
+  assert(boss)
+  p.x = boss.x
+  p.z = boss.z + 1.6
+  for (let i = 0; i < 2000 && !w.over; i++) {
+    play(w, 1, 0, 0, [
+      boss.wind > 0 && boss.wind < 0.35
+        ? 'parry'
+        : p.focus
+          ? 'heavy'
+          : 'attack',
+    ])
+  }
+  assert.equal(w.over, 'win')
+  console.log('City capture, recruitment, upgrades, save and final boss passed')
+}

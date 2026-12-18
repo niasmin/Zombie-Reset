@@ -403,3 +403,171 @@ dialog input {
     left: 55%;
   }
 }
+#explore {
+  color: #98fff5;
+  border-color: #77eee9a1;
+  background: #0c3438cf;
+}
+#explore:hover {
+  background: #13575a;
+}
+#army {
+  position: absolute;
+  left: 4vw;
+  top: calc(6vh + 104px);
+  color: #8df8ea;
+  text-shadow:
+    0 1px 5px #000,
+    0 0 10px #000;
+  font-size: 15px;
+}
+.commands {
+  display: flex;
+  gap: 5px;
+  margin-top: 5px;
+}
+.commands button {
+  font-size: 14px;
+  background: #09151aec;
+  border: 1px solid #72e7dc70;
+  padding: 5px 8px;
+  gap: 6px;
+}
+.commands button:hover,
+.commands button.ready {
+  border-color: #97ffed;
+  color: #c3fff6;
+}
+#map {
+  position: absolute;
+  top: 5vh;
+  right: calc(4vw + 56px);
+  width: clamp(115px, 12vw, 154px);
+  aspect-ratio: 1;
+  background: #0c171ad9;
+  border-color: #cbf6f786;
+  padding: 0;
+  overflow: hidden;
+}
+#radar {
+  width: 100%;
+  height: 100%;
+}
+#skill {
+  font-size: 14px;
+  color: #ffdf96;
+}
+#touch [data-a='heavy'] {
+  position: absolute;
+  right: calc(3vw + 174px);
+  bottom: 6vh;
+  border-radius: 50%;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  background: #14212cc9;
+  color: #ffe0a0;
+}
+#touch [data-a='heavy'].ready {
+  background: #adfef6;
+  color: #14212c;
+}
+@media (pointer: coarse), (max-width: 840px) {
+  #army {
+    top: calc(3vh + 70px);
+    font-size: 12px;
+    background: #0c161a88;
+  }
+  .commands {
+    margin-top: 1px;
+    gap: 3px;
+  }
+  .commands button {
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  .commands kbd {
+    display: none;
+  }
+  #map {
+    width: clamp(78px, 23vh, 116px);
+    top: 3vh;
+    right: calc(4vw + 51px);
+  }
+  #skill {
+    font-size: 11px;
+  }
+  #tip {
+    max-width: 45vw;
+  }
+}
+@media (max-width: 540px) {
+  #touch [data-a='heavy'] {
+    bottom: calc(10vh + 174px);
+    right: 3vw;
+  }
+  #mission {
+    max-width: 52vw;
+    padding: 0 7px;
+  }
+  #mission h2 {
+    font-size: 16px;
+  }
+  #mission #goal {
+    font-size: 11px;
+  }
+  #tip {
+    bottom: 41%;
+    max-width: 85vw;
+  }
+  #map {
+    width: 21vw;
+  }
+  #begin .row {
+    gap: 8px;
+  }
+}
+@media (max-height: 470px) and (orientation: landscape) {
+  #army {
+    top: calc(3vh + 61px);
+  }
+  #pad {
+    width: 90px;
+    height: 90px;
+    bottom: 18vh;
+  }
+  #pad i {
+    margin: 20px;
+  }
+  #tip {
+    bottom: 7%;
+    max-width: 34vw;
+    left: 47%;
+    font-size: 12px;
+  }
+  #status {
+    width: 26vw;
+  }
+  #skill {
+    position: absolute;
+    bottom: 0;
+    left: 104%;
+    white-space: nowrap;
+  }
+  #actions {
+    grid-template-columns: repeat(3, 44px);
+    gap: 4px;
+  }
+  #actions button,
+  #touch [data-a='heavy'] {
+    width: 44px;
+    height: 44px;
+    font-size: 13px;
+  }
+  #actions [data-a='attack'] {
+    height: 100%;
+  }
+  #touch [data-a='heavy'] {
+    right: calc(3vw + 144px);
+  }
+}

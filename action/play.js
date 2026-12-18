@@ -2,6 +2,14 @@ import { loadProps } from './location.js'
 import * as T from 'three'
 import {
   world,
+  city,
+  checkpoint,
+  capacity,
+  orders,
+  price,
+  guards,
+  recruitable,
+  cityLimit,
   hero,
   step,
   dist,
@@ -269,8 +277,11 @@ $('select').onclick = () => {
       }),
   )
 }
+const cityGuide =
+  '<p><b>สำรวจเมือง • เล่นเดี่ยว</b> กด M หรือแตะแผนที่เพื่อเลือกเขต เดินตามเส้นประ กำจัดผู้เฝ้าเขตสีแดงแล้วกด F ใกล้ผลึก ยึดให้ครบ 4 เขตเพื่อปลุกอสูรที่ประตูเหนือ</p><p>กด G ภายใน 10 วินาทีใกล้ซอมบี้ที่ล้มเพื่อเกณฑ์เข้าทีม ผู้กลายพันธุ์มีพลังสูงกว่า กด T สลับคำสั่งตามมา บุก หรือเฝ้าจุดที่ยืน กด U ใช้ผลึกเพิ่มระดับและขนาดทีมสูงสุด 5 ตัว สมาชิกที่ล้มจะฟื้นใน 14 วินาที</p><p>เกมจำทีม ผลึก และเขตที่ยึดในเบราว์เซอร์นี้ เมื่อกลับมาจะเริ่มที่ถนนกลางเมือง</p>'
 const guide =
-  '<p>เดินด้วย WASD หรือแป้นซ้าย ลากบนฉากเพื่อหมุนกล้อง กด Q เพื่อล็อกศัตรูใกล้ตัว</p><p>กด J หรือคลิกซ้าย 3 จังหวะเพื่อต่อคอมโบ หลบด้วย Shift หรือกด E เมื่อวงเตือนเปลี่ยนเป็นสีทองเพื่อสวนกลับ กด R เมื่อแถบสีฟ้าเต็ม</p><p>กด C เพื่อย่องเข้าด้านหลังแล้วกด F ใช้พลังจู่โจม กด Space ใกล้ขอบเพื่อปีนจากลังขึ้นหลังคา เมื่ออยู่เหนือศัตรูกด F เพื่อโจมตีจากด้านบน</p><p>ตามสัญลักษณ์ ◆ ไปเก็บเป้าหมายด้วย F หรือปุ่ม “ใช้” บนมือถือ แนะนำให้หมุนจอแนวนอน</p>'
+  '<p>เดินด้วย WASD หรือแป้นซ้าย ลากบนฉากเพื่อหมุนกล้อง กด Q เพื่อล็อกศัตรูใกล้ตัว</p><p>กด J หรือคลิกซ้าย 3 จังหวะเพื่อต่อคอมโบ หลบด้วย Shift หรือกด E เมื่อวงเตือนเปลี่ยนเป็นสีทองเพื่อสวนกลับ กด R เมื่อแถบสีฟ้าเต็ม</p><p>กด C เพื่อย่องเข้าด้านหลังแล้วกด F ใช้พลังจู่โจม กด Space ใกล้ขอบเพื่อปีนจากลังขึ้นหลังคา เมื่ออยู่เหนือศัตรูกด F เพื่อโจมตีจากด้านบน</p><p>ตามสัญลักษณ์ ◆ ไปเก็บเป้าหมายด้วย F หรือปุ่ม “ใช้” บนมือถือ แนะนำให้หมุนจอแนวนอน</p><p>กด K หรือแตะพุ่งเพื่อกระแทกศัตรูรอบตัว หากหลบในเสี้ยววินาทีสุดท้ายหรือสวนกลับสำเร็จ กดพุ่งซ้ำขณะขึ้นคำว่า “พุ่งพิเศษ” เพื่อโจมตีแรงขึ้น</p>' +
+  cityGuide
 $('help').onclick = () => popup('วิธีเล่น', guide)
 function pause() {
   if (!playing || ending) return
@@ -280,7 +291,11 @@ function pause() {
       '<button class="wide prime" id="back">เล่นต่อ</button><button class="wide" id="sound">เสียง • ' +
       (audioOn ? 'เปิด' : 'ปิด') +
       '</button>' +
-      (online ? '' : '<button class="wide" id="retry">เริ่มบทนี้ใหม่</button>') +
+      (online
+        ? ''
+        : '<button class="wide" id="retry">' +
+          (w.free ? 'กลับจุดรวมพล' : 'เริ่มบทนี้ใหม่') +
+          '</button>') +
       '<button class="wide" id="home">กลับไปเลือกบท</button>' +
       guide,
   )
@@ -295,7 +310,8 @@ function pause() {
   if ($('retry'))
     $('retry').onclick = () => {
       resume()
-      solo(false)
+      if (w.free) explore(checkpoint(w))
+      else solo(false)
     }
 }
 $('pause').onclick = pause
@@ -442,9 +458,10 @@ function setup() {
   resetInput()
   $('ui').hidden = false
   $('begin').hidden = true
+  $('army').hidden = $('map').hidden = !w.free
   $('number').textContent = 'CHAPTER　' + pad(ch + 1) + '　/　20'
   $('title').textContent = story[ch].title
-  localStorage.reset3D = ch
+  if (!w.free) localStorage.reset3D = ch
   $('online').textContent = online ? 'ห้อง ' + room : ''
   if (!loopStarted) {
     loopStarted = true
@@ -464,7 +481,210 @@ async function solo(cut = true) {
   w.heroes.push(p)
   setup()
 }
+const saveKey = 'resetCity13'
+let savedRevision = -1,
+  waypoint = '',
+  saving = true
+function readCity() {
+  try {
+    return JSON.parse(localStorage.getItem(saveKey))
+  } catch {
+    return null
+  }
+}
+function explore(data = readCity()) {
+  wake()
+  if (!init()) return
+  w = city(data)
+  p = hero('local', 'ผู้บัญชาการ')
+  uid = p.id
+  w.heroes.push(p)
+  savedRevision = -1
+  waypoint = ''
+  setup()
+}
+function storeCity() {
+  if (!w.free || savedRevision === w.revision) return
+  let data = checkpoint(w)
+  if (w.over === 'win') {
+    data.round = Math.min(10, data.round + 1)
+    data.sites = []
+    data.defeated = []
+  }
+  try {
+    localStorage.setItem(saveKey, JSON.stringify(data))
+    saving = true
+  } catch {
+    saving = false
+  }
+  savedRevision = w.revision
+}
+function endCity() {
+  let win = w.over === 'win'
+  popup(
+    win ? 'ปลดปล่อยเมืองสำเร็จ' : 'หน่วยช่วยเหลือมาถึงแล้ว',
+    '<p>รอบ ' +
+      w.round +
+      '　•　ยึดเขต ' +
+      Math.min(w.n, 4) +
+      '/4　•　กองทัพ Lv. ' +
+      w.rank +
+      '</p><p>' +
+      (win
+        ? 'คุณโค่นอสูรที่ประตูเหนือแล้ว รอบใหม่จะเริ่มพร้อมทีมและผลึกเดิม'
+        : 'กลับมารวมพลที่ถนนกลางเมือง เขตที่ยึดได้และทีมของคุณยังอยู่') +
+      '</p><button class="wide prime" id="next">' +
+      (win ? 'เล่นรอบใหม่' : 'กลับเข้าเมือง') +
+      '</button><button class="wide" id="home">เมนูหลัก</button>',
+    false,
+  )
+  $('home').onclick = home
+  $('next').onclick = () => {
+    const data = checkpoint(w)
+    if (win)
+      Object.assign(data, {
+        round: Math.min(10, w.round + 1),
+        sites: [],
+        defeated: [],
+      })
+    resume()
+    explore(data)
+  }
+}
+function destination() {
+  const remaining = w.items.filter((a) => !a.done)
+  return (
+    remaining.find((a) => a.id === waypoint) ||
+    nearby(p, remaining, 200) ||
+    w.enemies.find((a) => a.type === 'boss' && a.hp)
+  )
+}
+$('map').onclick = () => {
+  const sites = w.items.filter((a) => !a.done)
+  if (sites.length)
+    waypoint = sites[(sites.indexOf(destination()) + 1) % sites.length].id
+}
+function mapCity(dest) {
+  const c = $('radar').getContext('2d')
+  c.clearRect(0, 0, 320, 320)
+  c.save()
+  c.translate(160, 160)
+  c.scale(2.4, 2.4)
+  c.fillStyle = '#516166'
+  for (const b of w.blocks) c.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d)
+  function dot(a, s, color) {
+    c.fillStyle = color
+    c.beginPath()
+    c.arc(a.x, a.z, s, 0, Math.PI * 2)
+    c.fill()
+  }
+  if (dest) {
+    c.strokeStyle = '#dfff86'
+    c.lineWidth = 0.96
+    c.setLineDash([2.5, 2.5])
+    c.beginPath()
+    c.moveTo(p.x, p.z)
+    c.lineTo(dest.x, dest.z)
+    c.stroke()
+    c.setLineDash([])
+    c.beginPath()
+    c.arc(dest.x, dest.z, 6.6 + Math.sin(anim * 4) * 0.8, 0, Math.PI * 2)
+    c.stroke()
+  }
+  for (const a of w.items) dot(a, 3.7, a.done ? '#77ffba' : a.color)
+  for (const a of w.enemies)
+    if (a.hp && (a.type === 'boss' || dist(a, p) < 19))
+      dot(a, a.type === 'boss' ? 4 : 1.65, '#ff5a49')
+  for (const a of w.squad) if (a.hp) dot(a, 1.9, '#56fff2')
+  c.fillStyle = '#ffffff'
+  c.textAlign = 'center'
+  c.font = 'bold 10px sans-serif'
+  c.fillText('N', 0, -54)
+  c.translate(p.x, p.z)
+  c.rotate(yaw)
+  c.beginPath()
+  c.moveTo(0, -6)
+  c.lineTo(-4, 4)
+  c.lineTo(0, 2)
+  c.lineTo(4, 4)
+  c.closePath()
+  c.fill()
+  c.restore()
+}
+function paintCity() {
+  const dest = destination(),
+    boss = dest?.type === 'boss'
+  mapCity(dest)
+  $('title').textContent = dest
+    ? (boss ? 'อสูรประตูเหนือ' : dest.name) +
+      '　' +
+      Math.round(dist(p, dest)) +
+      ' ม.'
+    : 'เมืองปลอดภัย'
+  const defenders = dest && !boss ? guards(w, dest) : []
+  $('goal').textContent = !dest
+    ? 'ภารกิจสำเร็จ'
+    : boss
+      ? 'โค่นอสูรแกนกลาง'
+      : defenders.length
+        ? 'ผู้เฝ้าเขต ' +
+          defenders.length +
+          ' ตัว • ' +
+          (mobile ? 'แตะแผนที่' : 'M') +
+          ' เปลี่ยนเขต'
+        : 'เข้าหาผลึกเพื่อยึดเขต'
+  $('number').textContent = 'OPEN WORLD　/　' + Math.min(4, w.n) + ' จาก 4 เขต'
+  $('roster').textContent =
+    'Lv. ' +
+    w.rank +
+    '　ทีม ' +
+    w.squad.filter((a) => a.hp).length +
+    '/' +
+    capacity(w) +
+    '　◆ ' +
+    w.cores +
+    (saving ? '' : '　บันทึกไม่ได้')
+  $('order').textContent = orders[w.order]
+  $('upgrade').textContent = w.rank === 3 ? 'สูงสุด' : 'อัป ' + price(w) + '◆'
+  document
+    .querySelector('[data-a="upgrade"]')
+    .classList.toggle('ready', w.rank < 3 && w.cores >= price(w))
+  let canRecruit = w.squad.length < capacity(w) && recruitable(w, p)
+  document
+    .querySelector('[data-a="recruit"]')
+    .classList.toggle('ready', !!canRecruit)
+  for (const a of w.squad) {
+    const pos = project(a, a.type === 'elite' ? 2.76 : 2.2)
+    if (pos.back || dist(p, a) > 17) continue
+    if (!a.hp) text(pos.x, pos.y, 'ฟื้นใน ' + Math.ceil(a.dead), '#75fff0', 12)
+    else {
+      g.fillStyle = '#101d22'
+      g.fillRect(pos.x - 17, pos.y, 34, 4)
+      g.fillStyle = '#82fff1'
+      g.fillRect(pos.x - 17, pos.y, (34 * a.hp) / a.max, 3)
+      text(pos.x, pos.y - 6, '⌄', '#82fff1', 18)
+    }
+  }
+  let opt = special(w, p)
+  if (opt?.item)
+    $('tip').textContent = guards(w, opt.item).length
+      ? 'กำจัดผู้เฝ้าเขตก่อน'
+      : (mobile ? 'ใช้' : '[F]') + ' ยึด' + opt.item.name
+  else if (canRecruit)
+    $('tip').textContent =
+      (mobile ? 'แตะเกณฑ์' : '[G]') +
+      ' รับ' +
+      (canRecruit.type === 'elite' ? 'ผู้กลายพันธุ์' : 'ซอมบี้') +
+      'เข้าทีม'
+  else if (!opt && anim < 7)
+    $('tip').textContent = mobile
+      ? 'กำจัดซอมบี้แล้วแตะเกณฑ์'
+      : 'กด G ใกล้ซอมบี้ที่ล้มเพื่อเกณฑ์เข้าทีม'
+}
+
 await propsReady
+$('explore').disabled = false
+$('explore').onclick = () => explore()
 $('solo').textContent = '▶　เริ่มภารกิจ'
 $('coop').disabled = false
 $('solo').disabled = false
@@ -544,6 +764,7 @@ setInterval(() => {
 }, 50)
 async function finish() {
   ending = true
+  if (w.free) return endCity()
   let win = w.over === 'win',
     final = ch === 19,
     pass = win && !final
@@ -601,6 +822,10 @@ async function finish() {
 }
 function action(a) {
   if (!playing || menu || w.over || ending) return
+  if (a === 'map') {
+    if (w.free) $('map').onclick()
+    return
+  }
   if (a === 'lock') {
     let target = nearby(p, w.enemies, 25, (m) => m.hp)
     lock = lock ? '' : target?.id || ''
@@ -612,6 +837,11 @@ const keymap = {
   Space: 'jump',
   KeyC: 'sneak',
   KeyJ: 'attack',
+  KeyK: 'heavy',
+  KeyG: 'recruit',
+  KeyT: 'order',
+  KeyU: 'upgrade',
+  KeyM: 'map',
   KeyF: 'use',
   KeyR: 'power',
   KeyE: 'parry',
@@ -722,9 +952,9 @@ function updateCamera(dt) {
   for (let a = 0.45; a < len; a += 0.18) {
     let at = pivot.clone().addScaledVector(dir, a)
     if (
-      Math.abs(at.x) > 17.1 ||
-      at.z > 25 ||
-      at.z < -33 ||
+      (w.free
+        ? Math.max(Math.abs(at.x), Math.abs(at.z)) > cityLimit + 1
+        : Math.abs(at.x) > 17.1 || at.z > 25 || at.z < -33) ||
       floor(w.blocks, at, 0.16) > at.y - 0.14
     ) {
       len = Math.max(0.45, a - 0.14)
@@ -786,11 +1016,17 @@ function feedback(e) {
   events.push({ ...e, time: anim })
   if (e.k === 'swipe') burst(1570, 0.32, 0.21)
   if (e.k === 'dash') burst(740, 0.44, 0.33)
-  if (['counter', 'air', 'silent', 'take'].includes(e.k)) {
+  if (['counter', 'air', 'silent', 'take', 'perfect', 'order'].includes(e.k)) {
     tone(890, 0.42, 0.15, 'triangle', 320)
     slow = 0.26
   }
-  if (e.k === 'hit' || e.k === 'hurt' || e.k === 'quake' || e.k === 'blast') {
+  if (
+    e.k === 'surge' ||
+    e.k === 'hit' ||
+    e.k === 'hurt' ||
+    e.k === 'quake' ||
+    e.k === 'blast'
+  ) {
     tone(130, 0.18, 0.21, 'sine', 36)
     burst(655, 0.66, 0.17)
     burst(2420, 0.16, 0.12, 0.04)
@@ -811,12 +1047,29 @@ function paint() {
   g.fillStyle = grd
   g.fillRect(0, 0, width, height)
   let goals = []
+  const waypoint = w.free ? destination() : null
   for (let a of w.enemies) {
-    if (!a.hp) continue
+    if (!a.hp) {
+      if (w.free && a.dead && dist(a, p) < 9 && w.squad.length < capacity(w)) {
+        let pos = project(a, 0.7)
+        if (!pos.back)
+          text(pos.x, pos.y, '＋ ' + Math.ceil(a.dead), '#76fae5', 14)
+      }
+      continue
+    }
     let h = a.type === 'boss' ? 4 : a.type === 'elite' ? 2.76 : 2.13,
       pos = project(a, h),
       d = dist(p, a)
-    if (objective(w.q, a)) goals.push(a)
+    if (objective(w.q, a) || waypoint === a) goals.push(a)
+    if (
+      w.free &&
+      a.site &&
+      a.site === waypoint?.id &&
+      !pos.back &&
+      d < 25 &&
+      !a.alert
+    )
+      text(pos.x, pos.y - 12, '◆', '#ff7763', 14)
     if (pos.back || d > 21 || (pos.y < 128 && pos.x < 285)) continue
     let { x, y } = pos,
       l = a.type === 'boss' ? 114 : clamp(540 / (d + 3), 32, 75)
@@ -834,7 +1087,8 @@ function paint() {
         a.wind < 0.48 ? '#ffe255' : '#ff8958',
         18,
       )
-    else if (a.type === 'boss') text(x, y - 8, 'อสูรแกนกลาง', '#ffc499')
+    else if (a.type === 'boss')
+      text(x, y - 8, a.frenzy ? 'อสูร • คลุ้มคลั่ง' : 'อสูรแกนกลาง', '#ffc499')
     else if (a.id === lock) text(x, y - 6, '◎', '#fff', 21)
     else if (a.alert || (objective(w.q, a) && d < 12))
       text(x, y - 7, a.alert ? '!' : '◆', a.alert ? '#ff9351' : '#d5ff66', 14)
@@ -845,11 +1099,16 @@ function paint() {
       if (!u.back) text(u.x, u.y, a.name, '#78f4ff')
     }
   for (let a of w.items)
-    if (!a.done) {
+    if (!a.done && (!w.free || a === waypoint)) {
       goals.push(a)
       let u = project(a, 1.68)
       if (!u.back && !(u.x < 300 && u.y < 134))
-        text(u.x, u.y, '◆ ' + Math.round(dist(p, a)) + ' ม.', '#dbff6b')
+        text(
+          u.x,
+          u.y,
+          '◆ ' + (w.free ? a.name + ' ' : '') + Math.round(dist(p, a)) + ' ม.',
+          a.color || '#dbff6b',
+        )
     }
   let near = nearby(p, goals, 150)
   if (near) {
@@ -886,6 +1145,7 @@ function paint() {
     if (e.k !== 'swipe' && e.k !== 'dash') {
       let label = {
         counter: 'สวนกลับ',
+        perfect: 'หลบสมบูรณ์',
         air: 'จู่โจมกลางอากาศ',
         silent: 'ลอบจู่โจม',
         take: 'เก็บแล้ว',
@@ -916,8 +1176,16 @@ function paint() {
           : lock
             ? 'ล็อกเป้า'
             : ''
-  $('goal').textContent =
-    names[w.q.kind] + '　' + Math.min(w.n, w.q.count) + ' / ' + w.q.count
+  $('skill').textContent = p.focus
+    ? 'พุ่งพิเศษ • ' + p.focus.toFixed(1)
+    : (mobile ? '' : '[K] ') +
+      (p.heavyCD ? 'พุ่ง ' + p.heavyCD.toFixed(1) : 'พุ่งพร้อม')
+  document
+    .querySelector('[data-a="heavy"]')
+    .classList.toggle('ready', !!p.focus)
+  if (!w.free)
+    $('goal').textContent =
+      names[w.q.kind] + '　' + Math.min(w.n, w.q.count) + ' / ' + w.q.count
   let opt = special(w, p)
   $('tip').textContent = !p.hp
     ? 'กำลังฟื้นตัว…'
@@ -929,11 +1197,12 @@ function paint() {
         ]
       : p.climb
         ? 'ปีนขึ้น'
-        : anim < 5 && ch === 0
+        : !w.free && anim < 5 && ch === 0
           ? mobile
             ? 'ย่องเข้าใกล้ด้านหลัง แล้วแตะ ใช้'
             : 'กด C เพื่อย่องเข้าด้านหลัง แล้วกด F'
           : ''
+  if (w.free) paintCity()
 }
 function frame(now) {
   requestAnimationFrame(frame)
@@ -954,13 +1223,18 @@ function frame(now) {
     }
   }
   for (let e of w.events) feedback(e)
-  let chars = [...w.heroes, ...w.enemies]
+  storeCity()
+  let chars = [...w.heroes, ...w.enemies, ...(w.squad || [])]
   for (let [id, o] of actors)
     if (!chars.some((a) => a.id === id)) {
       o.remove()
       actors.delete(id)
     }
   chars.forEach((a, i) => {
+    if (w.free && a.type && (dist(p, a) > 25 || (!a.hp && !a.dead))) {
+      actors.get(a.id)?.hide()
+      return
+    }
     if (!actors.has(a.id))
       actors.set(a.id, buildActor(scene, a, a === p ? 0 : i + 1))
     actors.get(a.id).pose(a, anim, dt, w.blocks)
