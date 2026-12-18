@@ -81,19 +81,33 @@ export function galvanized(){
   hot:new T.MeshBasicMaterial({color:0xff692e,toneMapped:false})
  }
 }
+import {t} from './language.js'
 const labels=new Map()
+const paintLabels=[]
+function translateLabel(words){
+ if(words.startsWith('SUPPLY'))return words.replace('SUPPLY',t.station.toUpperCase())
+ if(words.startsWith('BUNK'))return words.replace('BUNK',t.tent.toUpperCase())
+ if(/^[NESW] +\//.test(words))return t.compass['NESW'.indexOf(words[0])]+words.slice(1)
+ return words
+}
+if(typeof document!=='undefined')document.addEventListener('outpost-language',()=>paintLabels.forEach(paint=>paint()))
 export function stencil(p,words,x,y,z,w,h,yaw=0,ink='#f3e8bd',base='#222922',size=104){
  let key=[words,ink,base,size].join()
  if(!labels.has(key)){
-  const map=canvasTexture(640,160,(c,W,H)=>{
+  const paint=(c,W,H)=>{
    c.fillStyle=base;c.fillRect(0,0,W,H)
    c.lineWidth=4;c.strokeStyle=ink;c.strokeRect(7,7,W-14,H-14)
-   c.fillStyle=ink;c.font='900 '+size+'px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(words,320,82,586)
+   c.fillStyle=ink;c.font='700 '+size+'px Local, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(translateLabel(words),320,82,586)
    const random=rng(74)
    for(let j=0;j<4300;j++){
     c.fillStyle=j%2?'#97846855':'#100b0769'
     c.fillRect(random()*W,random()*H,random()*4.4,random()**12*48+.52)
    }
+  }
+  const map=canvasTexture(640,160,paint)
+  paintLabels.push(()=>{
+   paint(map.image.getContext('2d'),640,160)
+   map.needsUpdate=true
   })
   labels.set(key,new T.MeshStandardMaterial({map,roughness:.81,emissiveMap:map,emissive:0x5c5440}))
  }

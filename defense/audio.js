@@ -1,3 +1,4 @@
+import {resource} from './urls.js'
 import {guns,clamp} from './sim.mjs'
 const names='wind voices rack side dirtL dirtR woodL woodR z1 z2 z3 pistol rifle auto boom'.split(' ')
 export function sound(){
@@ -6,7 +7,7 @@ export function sound(){
  const jitter=()=>.94+Math.random()*.12
  const ready=Promise.all(names.map(async id=>{
   try{
-   let res=await fetch(new URL('./sound/'+id+'.mp3',import.meta.url))
+   let res=await fetch(resource('sound/'+id+'.mp3'))
    if(res.ok)pending.set(id,await res.arrayBuffer())
   }catch{}
  }))

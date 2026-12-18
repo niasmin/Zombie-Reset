@@ -9,9 +9,13 @@
     "start": "node server.cjs",
     "test": "node test/action.cjs && node --test test/defense.mjs",
     "build:pages": "node scripts/build-pages.mjs",
-    "build:defense": "node scripts/build-defense.mjs"
+    "build:defense": "node scripts/build-defense.mjs",
+    "build:offline": "node scripts/build-offline.mjs"
   },
   "engines": {
     "node": ">=24"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
   }
 }

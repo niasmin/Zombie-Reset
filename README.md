@@ -1,5 +1,30 @@
 # RESET ONLINE • รีเซ็ตวันสิ้นโลก
 
+## [▶ LAST LIGHT · Outpost 07](https://niasmin.github.io/Zombie-Reset/defense/)
+
+**First-person zombie defense for one player and eight AI guards.** Choose English or Thai on the title screen or in Settings. Use a browser with WebGL 2 and hardware acceleration. Headphones help locate incoming fire. For a lighter scene, choose **Settings → Graphics → Performance** and reload.
+
+- Climb any of the four staircases to shoot over the walls. Your camp starts with 10,000 shared health, which carries over between waves. There is no personal health bar.
+- The minimap shows your facing direction, eight guards in blue, amber supply counters and infected in red. The side being struck flashes red.
+- Wave rewards fund ammunition and grenades. Go to the front of either counter and press **E**. Supplies cannot be purchased remotely.
+- Each preparation phase lasts three minutes. Press **Enter** or use the skip control for a five-second rally. Use **Esc** or **P** to pause.
+- Move with **WASD**, sprint with **Shift**, aim with the right mouse button, fire with the left, reload with **R** and throw with **G**. Switch between the pistol, scoped bolt-action rifle and light machine gun with **1 / 2 / 3** or the wheel.
+- If mouse capture is unavailable, drag to look and use **Q** to aim and **F** to fire. Touch devices have a left stick and right-side controls. Landscape orientation is recommended.
+
+**วิธีเล่นภาษาไทย** กดปุ่ม **ไทย** ที่หน้าเริ่มเกม หรือสลับภาษาในเมนูตั้งค่า คุณกับทหาร AI 8 คนต้องช่วยกันรักษาพลังค่าย 10,000 หน่วย ขึ้นบันไดไปยิงจากกำแพงทั้งสี่ด้าน ดูจุดแดงบนแผนที่เพื่อหาซอมบี้ รับเงินเมื่อจบแต่ละระลอก แล้วเดินไปที่จุดเสบียงสีเหลืองเพื่อซื้อของ กด **E** ที่หน้าเคาน์เตอร์ กด **Enter** เพื่อข้ามช่วงเตรียมตัว และกด **Esc** เพื่อพักเกม
+
+**[Download the offline game / ดาวน์โหลดเกมออฟไลน์](https://niasmin.github.io/Zombie-Reset/Last-Light.zip)**. Extract the archive and open `Last-Light.html` in a WebGL 2 browser. All assets are embedded. Some managed browsers disable local files. Use the hosted link in that case.
+
+### Building the new mode
+
+From the repository root, use Node.js 24 with npm. Run `npm ci`, then `npm test`. The defense mode does not require the movie, a game server or an API key.
+
+- `npm run build:defense` copies the browser game to `dist/defense/` for any static web server.
+- `npm run build:offline` bundles one self-contained `dist/Last-Light.html`.
+- `npm start` serves the game at http://localhost:3000/defense/ alongside the existing modes.
+
+See [art, audio and software credits](defense/CREDITS.md). Last Light is a separate survival mode. The story campaign and online game are still available below.
+
 ## [▶ เข้าเล่น RESET 3D บน GitHub Pages](https://niasmin.github.io/Zombie-Reset/)
 
 กด **เริ่มภารกิจ** เพื่อเล่นคนเดียวได้ทั้ง 20 บทในเบราว์เซอร์ที่รองรับ WebGL 2 โดยไม่ต้องติดตั้งเกม สามารถข้ามคัตซีนได้ และเบราว์เซอร์จะจำบทที่เล่นไว้

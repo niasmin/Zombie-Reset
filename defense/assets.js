@@ -1,3 +1,4 @@
+import {resource} from './urls.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {clone} from 'three/addons/utils/SkeletonUtils.js'
@@ -15,7 +16,7 @@ export function mesh(parent,geometry,material,x=0,y=0,z=0){
  const m=new T.Mesh(geometry,material)
  m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;parent.add(m);return m
 }
-const assetBase=new URL('./assets/',import.meta.url).href
+const file=name=>resource('assets/'+name)
 const library=new Map(),surfaces=new Map()
 const files={
  headgear:'headgear',ranger:'ranger',scout:'scout',medic:'medic',infected:'infected',rifle:'bolt_action_rifle_7_62',pistol:'service_pistol',auto:'M4A1',
@@ -31,7 +32,7 @@ const materials=['dirt','leaf','moss','track','iron','timber','deck','steel','ca
 export async function load(report,lite=false){
  let simplified=null
  if(lite){
-  const r=await fetch(assetBase+'detail.bin')
+  const r=await fetch(file('detail.bin'))
   if(r.ok){
    const bytes=await r.arrayBuffer()
    const length=new DataView(bytes).getUint32(0,true)
@@ -48,7 +49,7 @@ export async function load(report,lite=false){
  const loader=new GLTFLoader(), tex=new T.TextureLoader()
  const queue=[]
  for(const [id,name] of Object.entries(files))queue.push(async()=>{
-  let model=await loader.loadAsync(assetBase+name+'.glb')
+  let model=await loader.loadAsync(file(name+'.glb'))
   model.scene.traverse(o=>{
    if(!o.isMesh)return
    simplified?.(name,o,model)
@@ -64,7 +65,7 @@ export async function load(report,lite=false){
  })
  for(let id of [...materials,...materials.map(k=>k+'-n'),'sky','fir0','fir1','fir2','bark','sprig']){
   queue.push(async()=>{
-   let a=await tex.loadAsync(assetBase+id+(id==='sky'?'.jpg':'.webp'))
+   let a=await tex.loadAsync(file(id+(id==='sky'?'.jpg':'.webp')))
    if(!id.endsWith('-n'))a.colorSpace=T.SRGBColorSpace
    a.anisotropy=lite?1:4
    a.wrapS=a.wrapT=T.RepeatWrapping

@@ -3,7 +3,7 @@ import {newGame,step,items,nearby,purchase,skip} from './sim.mjs'
 import {hud,$,two,icon,money,clock} from './hud.js'
 import {inputs} from './input.js'
 import {sound} from './audio.js'
-import {refresh,t} from './language.js'
+import {selectLanguage,t} from './language.js'
 
 const read=(key,fallback)=>{try{return localStorage.getItem('lastlight-'+key)??fallback}catch{return fallback}}
 const write=(key,val)=>{try{localStorage.setItem('lastlight-'+key,val)}catch{}}
@@ -12,7 +12,7 @@ let mode='home',modal='',game,progress=0,failed=false,loading=true,prev=0,lag=0
 let best=Number(read('wave',0))
 const ui=hud(),audio=sound()
 let state=newGame(event)
-let animation=0
+let animation=0,frameAge=0
 function event(type,data){
  game?.event(type,data)
  audio.action(type,data)
@@ -31,6 +31,22 @@ const on=(id,fn)=>$(id).onclick=fn
 const btn=(id,label,ico='',cl='secondary')=>'<button class="'+cl+'" id="'+id+'">'+(ico?icon(ico):'')+label+'</button>'
 const line=(label,value)=>'<div class="row line">'+label+'<span>'+value+'</span></div>'
 const stat=(title,value)=>'<div class="stats"><span>'+title+'</span><b>'+value+'</b></div>'
+function translate(lang){
+ write('language',lang)
+ selectLanguage(lang)
+ $('language').textContent=lang==='th'?'EN':'ไทย'
+ $('map').setAttribute('aria-label',t.map)
+ readout()
+ if(failed)$('failure').textContent=t.loadingFail
+ if(modal)dialog(modal)
+ if(game&&mode!=='live'&&mode!=='home'){
+  ui.reset();ui.update(state,game,0)
+  game.render(state,0)
+ }
+}
+function flip(){
+ translate(document.documentElement.lang==='en'?'th':'en')
+}
 function readout(v=progress){
  progress=v
  $('bar').style.width=loading?Math.floor(v*100)+'%':'0'
@@ -64,7 +80,7 @@ function resume(fresh=false){
  controls.clear()
  controls.capture()
  audio.resume(state.player).catch(()=>{})
- prev=performance.now();lag=0
+ prev=performance.now();lag=frameAge=0
  animation=requestAnimationFrame(loop)
 }
 function home(){
@@ -101,9 +117,10 @@ function dialog(type){
   on('back',back)
  }else if(type==='settings'){
   const range=(id,max,min)=>'<input aria-label="'+t[id]+'" type="range" id="'+id+'" min="'+min+'" max="'+max+'" value="'+prefs[id]+'">'
-  body.innerHTML=line(t.volume,range('volume',100,0))+line(t.sensitivity,range('sensitivity',200,15))+line(t.graphics,
+  body.innerHTML=line(t.language,btn('languageOption',$('language').textContent,'','lang'))+line(t.volume,range('volume',100,0))+line(t.sensitivity,range('sensitivity',200,15))+line(t.graphics,
    '<select id="quality" aria-label="'+t.graphics+'">'+['auto','low','balanced','ultra'].map(v=>'<option value="'+v+'">'+t[v==='auto'?'autoPreset':v]+'</option>').join('')+'</select>')+
    '<p>'+t.qualityHint+'</p>'+btn('back',t.back,'','primary action')
+  on('languageOption',flip)
   $('quality').value=prefs.quality
   $('quality').onchange=e=>write('quality',prefs.quality=e.target.value)
   $('volume').oninput=e=>volume(e.target.value)
@@ -157,11 +174,17 @@ function loop(now){
   step(state,controls.sample(),fixed)
   lag-=fixed
  }
- game.render(state,dt)
- ui.update(state,game,dt);audio.update(state)
+ frameAge+=dt
+ if(game.available()){
+  game.draw(state,frameAge)
+  ui.update(state,game,frameAge)
+  frameAge=0
+ }
+ audio.update(state)
  if(state.phase==='lost')dialog('lost')
  else animation=requestAnimationFrame(loop)
 }
+on('language',flip)
 on('manual',()=>dialog('manual'))
 on('settings',()=>dialog('settings'))
 on('mute',()=>volume(prefs.volume?0:72))
@@ -190,8 +213,9 @@ $('game').addEventListener('webglcontextlost',e=>{
  home();failure(Error('Graphics context lost'))
 })
 async function init(){
- refresh();volume(prefs.volume);readout()
+ translate(read('language','en'));volume(prefs.volume);readout()
  try{
+  await document.fonts.load('700 28px Local')
   game=await world($('game'),state,prefs.quality,readout)
   loading=false;readout(1)
  }catch(err){failure(err)}

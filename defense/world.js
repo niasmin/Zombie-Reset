@@ -169,6 +169,17 @@ export async function world(canvas,s,preset,report){
   }
   trace.length=0
  }
+ // Avoid filling the graphics command queue on software rasterizers.
+ // Input and simulation continue while a previous frame is being drawn.
+ let fence=null
+ function available(){
+  if(!fence)return true
+  const status=gl.clientWaitSync(fence,0,0)
+  if(status===gl.TIMEOUT_EXPIRED)return false
+  gl.deleteSync(fence)
+  fence=null
+  return true
+ }
  let lastYaw=0,lastPitch=0,sx=0,sy=0
  function render(s,dt,view=null){
   const p=s.player,t=s.time,bob=p.travel*2.19
@@ -213,5 +224,12 @@ export async function world(canvas,s,preset,report){
  render(s,.016)
  await frame()
  report(1)
- return {render,event,reset:fx.reset,camera,scene,size,renderer,actors,foes,lite}
+ function draw(s,dt){
+  render(s,dt)
+  if(lite&&soft){
+   fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+   gl.flush()
+  }
+ }
+ return {render,draw,available,event,reset:fx.reset,camera,scene,size,renderer,actors,foes,lite}
 }

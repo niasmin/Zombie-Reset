@@ -121,3 +121,13 @@ test('Unassisted guards can clear multiple waves, damage persists and defeat is 
  advance(s,5,{fire:true})
  assert.equal(s.time,time)
 })
+
+test('English and Thai cover identical menus, equipment and ambient dialogue', async()=>{
+ const {en,th}=await import('../defense/language.js')
+ assert.deepEqual(Object.keys(en).sort(),Object.keys(th).sort())
+ for(let id of loadout) assert.ok(en[id]&&th[id]&&en[id]!==th[id])
+ for(let language of [en,th]){
+  assert.equal(language.compass.length,4)
+  assert.ok(language.ambient.every(list=>list.length===6&&list.every(pair=>pair.length===2)))
+ }
+})

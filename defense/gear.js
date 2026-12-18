@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {mesh,V,PI,group,material,canvasTexture,rng} from './assets.js'
+import {t} from './language.js'
 import {basis} from './pose.js'
 function turned(parent,m,profile,sides=36){
  const points=profile.map(([r,y])=>new T.Vector2(r,y))
@@ -21,7 +22,8 @@ export function magazine(gun){
  return root
 }
 function watchFace(){
- return canvasTexture(384,384,(c,w,h)=>{
+ const paint=(c,w,h)=>{
+  c.save()
   c.fillStyle='#0e181a';c.fillRect(0,0,w,h)
   c.translate(192,192)
   for(let i=0;i<60;i++){
@@ -31,15 +33,22 @@ function watchFace(){
    c.restore()
   }
   c.textAlign='center'
-  c.fillStyle='#abb4a6';c.font='bold 22px sans-serif'
-  c.fillText('O U T P O S T',0,-81)
+  c.fillStyle='#abb4a6';c.font='bold 22px Local,sans-serif'
+  c.fillText(t.fortification.toUpperCase(),0,-81)
   c.fillStyle='#ffc071';c.font='bold 80px monospace'
   c.fillText('07',0,102)
   c.save();c.rotate(.78);c.fillStyle='#eef9d3';c.fillRect(-6,-127,12,145);c.restore()
   c.rotate(-1.41);c.fillRect(-7,-80,14,92)
   c.rotate(3.42);c.fillStyle='#ff6022';c.fillRect(-2,-151,4,175)
   c.beginPath();c.arc(0,0,12,0,2*PI);c.fill()
+  c.restore()
+ }
+ const map=canvasTexture(384,384,paint)
+ document.addEventListener('outpost-language',()=>{
+  paint(map.image.getContext('2d'),384,384)
+  map.needsUpdate=true
  })
+ return map
 }
 // Cuffs follow the actual forearm basis, including wrist roll during reload.
 export function wristGear(parent){

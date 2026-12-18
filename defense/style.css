@@ -194,10 +194,10 @@ kbd{border:1px solid #fff8;border-bottom-width:2px;display:inline-grid;place-ite
  #touch button{height:46px;width:46px;font-size:17px}
  #touch #shoot{right:32px;bottom:73px;width:68px;height:68px;color:var(--gold);background:#3328139c;border:2px solid var(--gold);font-size:27px}
  #touch button.on{color:var(--gold);border-color:var(--gold)}
- #aim{right:119px;bottom:46px}
- #reload{right:108px;bottom:109px}
- #nade{right:178px;bottom:37px}
- #nextGun{right:169px;bottom:96px}
+ #aim{right:124px;bottom:65px}
+ #reload{right:109px;bottom:123px}
+ #nade{right:184px;bottom:59px}
+ #nextGun{right:172px;bottom:116px}
  #weapon{font-size:11px;bottom:12px}
  #ammo{font-size:2.18em}
  #bullets{height:3px;margin:.29em 0}
@@ -224,3 +224,16 @@ kbd{border:1px solid #fff8;border-bottom-width:2px;display:inline-grid;place-ite
 #nearby{position:absolute;bottom:23%;left:50%;transform:translateX(-50%);max-width:80%;text-align:center;background:#081313c9;font:normal 16px/1.45 Arial,Local,sans-serif;letter-spacing:normal;padding:.37em .82em;text-transform:none;text-wrap:balance}
 #nearby b{color:var(--gold);margin-right:.55em}
 @media(max-width:740px),(max-height:540px){#nearby{font-size:13px;bottom:32%;max-width:56vw}}
+.lang,#header .lang{width:auto;min-width:62px;padding:0 14px;font-family:var(--text);font-size:16px;letter-spacing:.05em}
+:lang(th) :is(.eyebrow,button,#hud,#weaponTitle,#waveTop,#foot,h2,#status){letter-spacing:0}
+html[lang=th] :is(#menu p,#panel p,#mission,#nearby){font-family:Local,sans-serif;line-height:1.55}
+html[lang=th] :is(#hud,#panel,button,#foot,.eyebrow){font-family:Local,sans-serif}
+html[lang=th] :is(.brand,.lang,kbd){font-family:var(--text)}
+html[lang=th] #status{font-family:var(--title)}
+html[lang=th] h2{font-family:Local,sans-serif;font-weight:700;font-size:clamp(28px,5.3vh,49px);line-height:1.3}
+html[lang=th] #mission{font-size:1.03em}
+html[lang=th] #panel .line{padding:7px 0}
+html[lang=th] #wave{padding-top:.38em}
+html[lang=th] #topLeft .fort{padding-top:.36em}
+#panel .lang{border:1px solid var(--rule);height:36px}
+@media(max-width:525px){#header .lang{min-width:42px;padding:0 5px}}
