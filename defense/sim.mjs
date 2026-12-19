@@ -386,11 +386,15 @@ function grenade(s) {
   const p = s.player
   p.frags--
   const v = vector(p.yaw, p.pitch + 0.24)
+  // The hand is about 65 cm forward and 12 cm below the sight line at
+  // release. Rotate both offsets with the camera, including on the deck.
+  const forward = vector(p.yaw, p.pitch)
+  const up = vector(p.yaw, p.pitch + PI / 2)
   const g = {
     id: s.serialBomb++,
-    x: p.x,
-    y: p.y + SHOULDER,
-    z: p.z,
+    x: p.x + forward.x * 0.65 - up.x * 0.12,
+    y: p.y + SHOULDER + forward.y * 0.65 - up.y * 0.12,
+    z: p.z + forward.z * 0.65 - up.z * 0.12,
     dx: v.x * 18 + p.dx * 0.48,
     dy: v.y * 18,
     dz: v.z * 18 + p.dz * 0.48,
