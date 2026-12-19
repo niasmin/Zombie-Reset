@@ -71,6 +71,7 @@ function resume(fresh=false){
  if(loading||failed)return
  if(fresh){
   state=newGame(event,Math.floor(Math.random()*4294967295))
+  state.intersect=game.intersect
   ui.reset();game.reset();audio.reset()
   if(!matchMedia('(pointer:coarse)').matches)ui.say(t.hint,2.7)
  }

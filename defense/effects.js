@@ -27,6 +27,32 @@ function star(r){
   c.globalAlpha=.38;c.fillRect(-96,-96,192,192)
  })
 }
+// Crushed edges and a dark bore. The silhouette stays irregular when
+// viewed close up, and the card follows the actual struck triangle.
+function puncture(r){
+ return canvasTexture(128,128,c=>{
+  c.translate(64,64)
+  const rim=c.createRadialGradient(0,0,8,0,0,64)
+  rim.addColorStop(0,'#312720')
+  rim.addColorStop(.31,'#c3b7a5')
+  rim.addColorStop(.45,'#5a4a3ba8')
+  rim.addColorStop(1,'#3e322100')
+  c.fillStyle=rim;c.fillRect(-64,-64,128,128)
+  for(let i=0;i<45;i++){
+   c.rotate(r()*6.28)
+   const d=14+r()**2*36
+   c.fillStyle=i%3?'#f0e9d290':'#110e0bc8'
+   c.fillRect(d,0,r()*12,1+r()*3)
+  }
+  c.fillStyle='#110d0b'
+  c.beginPath()
+  for(let i=0;i<27;i++){
+   const a=2*PI*i/27,d=13+r()*6
+   c.lineTo(Math.cos(a)*d,Math.sin(a)*d)
+  }
+  c.closePath();c.fill()
+ })
+}
 const add=T.AdditiveBlending
 export function effects(scene,hands,low){
  const r=rng(3367),cloud=makePlume(r),flash=star(r)
@@ -62,7 +88,7 @@ export function effects(scene,hands,low){
   obj.scale.set(size,size*stretch,1)
   active.push({obj,v,size,end,life,gravity,opacity,age:0,spin,stretch})
  }
- const casings=[],casingGeo=new T.LatheGeometry([[.001,0],[.005,0],[.005,.002],[.004,.003],[.005,.005],[.005,.026],[.003,.031],[.003,.035]].map(p=>new T.Vector2(...p)),9)
+ const casings=[],waiting=[],vapour=[],casingGeo=new T.LatheGeometry([[.001,0],[.005,0],[.005,.002],[.004,.003],[.005,.005],[.005,.026],[.003,.031],[.003,.035]].map(p=>new T.Vector2(...p)),9)
  const brass=new T.MeshStandardMaterial({color:0xd8a657,metalness:.76,roughness:.27,side:T.DoubleSide})
  const decals=[],scorch=new T.PlaneGeometry(1,1).rotateX(-PI/2)
  function mark(pt,size,blood){
@@ -73,6 +99,37 @@ export function effects(scene,hands,low){
   const m=mesh(root,scorch,mat,pt.x,.029,pt.z)
   m.castShadow=false;m.rotation.y=r()*6.28;m.scale.set(size,1,size*(.6+r()*.56))
   decals.push(m)
+ }
+ const divot=puncture(rng(923))
+ const card=new T.PlaneGeometry(1,1)
+ const marks=[]
+ const forward=V(0,0,1)
+ const chips={timber:0xdeaf77,metal:0xb8cadd,canvas:0xcbc5a4,stone:0xddcfc3}
+ function impact(a){
+  const tint=chips[a.surface]||0xb19a7c
+  const spark=a.surface==='metal'
+  const normal=a.normal||V(0,1,0)
+  const point=V().copy(a.point).addScaledVector(normal,.006)
+  const puff=normal.clone().multiplyScalar(.54)
+  puff.y+=.31
+  spawn(cloud,point,tint,.078,spark?.48:.71,.47,puff,0,spark?.43:.67,false,1.2)
+  if(spark)shower(point,9,4.68)
+  for(let i=0;i<6;i++){
+   const v=V(r()-.5,r()-.29,r()-.5).multiplyScalar(3.1).addScaledVector(normal,r()*2)
+   spawn(soft,point,i%2?tint:0x463928,.024+r()*.032,.009,.33,v,8,.87,false,r()*17,a.surface==='timber'?2.86:1.24)
+  }
+  if(!a.surface||!a.normal||a.dist>36)return
+  let hit
+  if(marks.length<45){
+   hit=mesh(root,card,new T.MeshBasicMaterial({map:divot,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}))
+   hit.castShadow=hit.receiveShadow=false
+  }else hit=marks.shift()
+  hit.position.copy(point)
+  hit.quaternion.setFromUnitVectors(forward,normal)
+  hit.rotateZ(r()*6.28)
+  hit.scale.setScalar((a.id==='rifle'?.118:.077)*(.82+r()*.38))
+  hit.material.color.set(tint)
+  marks.push(hit)
  }
  const streaks=[]
  const tracer=new T.CylinderGeometry(.008,.004,1,4,1,true)
@@ -97,12 +154,8 @@ export function effects(scene,hands,low){
  function event(type,a){
   if(type==='shot'){
    show=a.fired+.061
-   let m=mesh(hands.scene,casingGeo,brass,-.19,1.51,.25)
-   casings.push({obj:m,v:V(-1.25-r()*.92,.62+r()*.59,-.29),age:0})
-   if(!a.victim&&a.dist<71){
-    spawn(cloud,a.point,0xb19a7c,.084,.82,.52,V(.1,.57,-.08),0,.65,false,1.2)
-    shower(a.point,4,2.84)
-   }
+   waiting.push({weapon:a.id,at:a.fired+(a.id==='rifle'?.426:.012),fired:a.fired})
+   if(!a.victim&&a.dist<71)impact(a)
   }
   if(type==='cover'){
    const tip=a.tip
@@ -166,6 +219,43 @@ export function effects(scene,hands,low){
    a.obj.material.rotation+=a.spin*dt
    a.age+=dt
   }
+  // The view model uses a separate camera. Project both the port and
+  // muzzle in that space after aiming, bob and recoil have been applied.
+  for(let i=waiting.length-1;i>=0;i--){
+   const shot=waiting[i]
+   if(shot.weapon!==gun.id||s.time-shot.at>.24){waiting.splice(i,1);continue}
+   if(!shot.smoke&&s.time-shot.fired<.122){
+    shot.smoke=true
+    const puff=billboard(hands.scene,cloud,T.NormalBlending)
+    gun.tip.getWorldPosition(puff.position)
+    puff.material.color.set(0xc3bdad)
+    puff.material.rotation=r()*PI
+    puff.material.opacity=.16
+    vapour.push({obj:puff,age:0,drift:.055+r()*.19})
+   }
+   if(s.time<shot.at)continue
+   waiting.splice(i,1)
+   const pistol=gun.id==='pistol',rifle=gun.id==='rifle'
+   const shell=mesh(hands.scene,casingGeo,brass)
+   shell.position.set(-.027,pistol?.038:.068,rifle?.017:pistol?.01:.07)
+   gun.root.localToWorld(shell.position)
+   shell.scale.setScalar(pistol?.77:rifle?1.19:1)
+   const speed=rifle?.77:1.29
+   casings.push({obj:shell,v:V(-speed-r()*.62,.73+r()*.58,-.175),age:0})
+  }
+  for(let i=vapour.length-1;i>=0;i--){
+   const puff=vapour[i]
+   puff.age+=dt
+   const life=puff.age/.365
+   if(life>=1){
+    puff.obj.removeFromParent();puff.obj.material.dispose()
+    vapour.splice(i,1);continue
+   }
+   puff.obj.position.addScaledVector(V(puff.drift,.28,.43),dt)
+   puff.obj.material.rotation+=dt*.86
+   puff.obj.material.opacity=.16*(1-life)**2*(1-s.player.ads*.54)
+   puff.obj.scale.setScalar(.054+life*.34)
+  }
   for(let i=casings.length-1;i>=0;i--){
    let a=casings[i]
    a.obj.position.addScaledVector(a.v,dt)
@@ -188,12 +278,18 @@ export function effects(scene,hands,low){
  }
  function reset(){
   lastFlame=0;show=-1
+  waiting.length=0
+  for(const puff of vapour){puff.obj.removeFromParent();puff.obj.material.dispose()}
+  vapour.length=0
+  blastLight.intensity=0
   for(let ar of [casings,streaks,active]){
    for(let a of ar)a.obj.removeFromParent()
    ar.length=0
   }
   for(let o of decals){o.material.dispose();o.removeFromParent()}
   decals.length=0
+  for(let o of marks){o.material.dispose();o.removeFromParent()}
+  marks.length=0
  }
  return {tick,event,reset}
 }

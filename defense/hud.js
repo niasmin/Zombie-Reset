@@ -1,6 +1,6 @@
 import {Vector3} from 'three'
 import {stations} from './layout.mjs'
-import {guns,MAX_HP,nearby} from './sim.mjs'
+import {guns,MAX_HP,nearby,conversation} from './sim.mjs'
 import {t} from './language.js'
 
 export const $=id=>document.getElementById(id)
@@ -125,12 +125,11 @@ export function hud(){
   }
   const bench=Math.hypot(p.x+5.3,p.z+2.8)<3.88
   const stove=Math.hypot(p.x-4.45,p.z-3.04)<3.37
-  const line=s.time+(bench?0:7)
-  const n=Math.floor(line/22)%2*3+Math.floor(line%22/4.05)
-  const speak=(bench||stove)&&prep&&s.timer>7&&!p.ads&&!p.reload&&line%22<12.15&&line%4.05<3.81
-  $('nearby').hidden=!speak
-  if(speak){
-   const [name,words]=t.ambient[bench?0:1][n]
+  const group=bench?0:1
+  const line=(bench||stove)&&!p.ads&&!p.reload?conversation(s,group):null
+  $('nearby').hidden=!line
+  if(line){
+   const [name,words]=t.ambient[group][line.index]
    const box=$('nearby')
    if(box.dataset.line!==words){
     box.dataset.line=words

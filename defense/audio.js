@@ -2,7 +2,7 @@ import {resource} from './urls.js'
 import {guns,clamp} from './sim.mjs'
 const names='wind voices rack side dirtL dirtR woodL woodR z1 z2 z3 pistol rifle auto boom'.split(' ')
 export function sound(){
- let ctx,master,noise,listener,side=0,lastAmbient=-10,fireTime=0,narration,level=.75
+ let ctx,master,noise,listener,lastAmbient=-10,fireTime=0,narration,level=.75
  const clips={},streams=new Map(),pending=new Map()
  const jitter=()=>.94+Math.random()*.12
  const ready=Promise.all(names.map(async id=>{
@@ -85,21 +85,36 @@ export function sound(){
     play(a.id,.78,jitter())
     tone(a.id==='rifle'?122:99,37,.22,a.id==='pistol'?.25:.45)
     if(a.id==='rifle')play('rack',.26,1.18,null,1,.22,false,1.12,.4)
-    if(!a.victim&&a.dist<40)tone(2480,168,.28,.44,.053,a.point,true)
+    if(!a.victim&&a.dist<40){
+     const delay=a.dist*(1/343+1/740)
+     const metal=a.surface==='metal'
+     const wood=a.surface==='timber'
+     tone(metal?5180:wood?1670:920,182,metal?.34:.176,.41,delay,a.point,true)
+     if(metal)tone(2420*jitter(),1510,.264,.067,delay+.013,a.point)
+     if(wood)tone(226,93,.14,.16,delay,a.point)
+    }
     break
-   case 'cover':play(a.g.gun,.31,jitter(),a.g,4.12);break
+   case 'cover':{
+    const travel=Math.hypot(a.g.x-listener.x,a.g.z-listener.z)/343
+    play(a.g.gun,.31,jitter(),a.g,4.12,travel)
+    break
+   }
+   case 'patrol':{
+    const d=Math.hypot(a.x-listener.x,a.z-listener.z)
+    if(d<11)play(a.left?'woodL':'woodR',.157,jitter()*.93,a,2.65)
+    break
+   }
    case 'growl': play('z'+(a.id%3+1),.44,.77+Math.random()*.29,a,7.4);break
    case 'hit':
     if(a.player){
      tone(1360,340,.091,.23,0,undefined,true)
      if(a.kill)tone(a.critical?1700:880,360,.13,.092,.036)
     }
-    tone(468,94,.18,.48,0,a.point,true)
+    tone(468,94,.18,.48,Math.hypot(a.point.x-listener.x,a.point.z-listener.z)/343,a.point,true)
     if(a.kill&&Math.random()<.32)play('z'+(1+a.m.id%3),.24,1.14,a.point)
     break
    case 'step':{
-    side=1-side
-    play((a.wood?'wood':'dirt')+(side?'L':'R'),.29,jitter())
+    play((a.wood?'wood':'dirt')+(a.left?'L':'R'),.29,jitter())
     if(a.wood)tone(156,82,.17,.065)
     break
    }
@@ -114,10 +129,12 @@ export function sound(){
    case 'toss': tone(790,112,.24,.16,0,undefined,true);break
    case 'bounce': click(.45,0,a);break
    case 'strike':tone(118,46,.48,.38,0,a);tone(1310,173,.31,.57,.018,a,true);break
-   case 'blast':
-    play('boom',1.18,.95,a,17)
-    tone(94,28,.82,.83,0,a);tone(459,78,.7,.64,0,a,true)
+   case 'blast':{
+    const delay=Math.hypot(a.x-listener.x,a.z-listener.z)/343
+    play('boom',1.18,.95,a,17,delay)
+    tone(94,28,.82,.83,delay,a);tone(459,78,.7,.64,delay,a,true)
     break
+   }
    case 'raid':
     for(let j=0;j<3;j++)tone(241,379,.79,.17,j*.61)
     break
@@ -135,7 +152,14 @@ export function sound(){
   const limiter=ctx.createDynamicsCompressor()
   limiter.threshold.value=-13;limiter.ratio.value=5
   limiter.attack.value=.002;limiter.release.value=.17
-  master.gain.value=level;master.connect(limiter);limiter.connect(ctx.destination)
+  // Remove subsonic energy in the field recordings before compression
+  // so a burst of shots does not duck footsteps or produce speaker rumble.
+  const highpass=ctx.createBiquadFilter()
+  highpass.type='highpass'
+  highpass.frequency.value=32
+  highpass.Q.value=.707
+  master.gain.value=level
+  master.connect(highpass).connect(limiter).connect(ctx.destination)
   noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
   const samples=noise.getChannelData(0)
   for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1
@@ -145,7 +169,7 @@ export function sound(){
    try{clips[key]=await ctx.decodeAudioData(bytes)}catch{}
   }))
   pending.clear()
-  play('wind',.235,1,null,1,0,true)
+  play('wind',.44,1,null,1,0,true)
   play('voices',.21,.936,{x:-5.3,z:-2.8},2.21,0,true)
   clips.campfire=clips.voices
   play('campfire',.2,1.032,{x:4.45,z:3.04},2.15,0,true,8.21)
@@ -154,7 +178,7 @@ export function sound(){
   if(!ctx||ctx.state!=='running')return
   listener=s.player
   for(let [id,ch] of streams)if(ch.origin){
-   ch.vol=s.phase==='prep'&&s.timer>7?.23:.045
+   ch.vol=s.phase==='prep'&&s.timer>7?.168:.032
    position(ch,ch.origin)
   }
   if(s.time>lastAmbient){

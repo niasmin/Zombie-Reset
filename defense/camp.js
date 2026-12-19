@@ -148,7 +148,7 @@ export function buildCamp(scene,low=false){
    bar(turret,hot,.76,6.42,.3,.093,.15,.093)
    bulb(turret,.76,6.51,.3,1.32,0xff3820)
   }
-  for(let j=0;j<2;j++)cable(p,black,V(-15.21,H+2.69,-15.1+j*.18),V(15.21,H+2.69,-15.1+j*.18),.76+j*.28,.016)
+  for(let j=0;j<2;j++)cable(p,black,V(-15.21,H+2.72,-15.1+j*.18),V(15.21,H+2.72,-15.1+j*.18),.26+j*.115,.013)
   for(let x of [-4.85,11.59]){
    bar(p,black,x,H+1.61,-16.8,.124,3.29,.124)
    flood(p,x,H+3.16,-16.8,PI)
@@ -230,14 +230,28 @@ export function buildCamp(scene,low=false){
    pad(bed,0,.721,-.79,.75,.44,.19,tarp)
    if(s*sign<0){
     // Drape the blanket over the legs and around both edges of the cot.
-    const blanket=cloth(bed,tarp,1.11,1.37,30,29,(x,z,u,v)=>{
-     const edge=Math.abs(u),length=v*.5+.5
-     const pleat=.016*Math.sin(x*28+z*3)+.014*Math.sin(z*26+x*6)
-     const ridge=.21*Math.exp(-Math.pow((edge-.28)*3.8,2))+.067*(1-length)
-     return [x,.71+ridge+pleat-.37*edge**10-.13*length**9,z+.352+.027*Math.cos(12*x)]
+    const drape=(x,z)=>{
+     const edge=Math.abs(x)/.566
+     const pleat=.011*Math.sin(x*28+z*3)+.009*Math.sin(z*26+x*6)
+     const shoulders=.118*Math.exp(-(((z+.31)*4.8)**2))
+     const boots=.089*Math.exp(-(((z-.808)*7.7)**2))
+     const ridge=(.314+shoulders+boots)*Math.exp(-1.92*edge**3.36)
+     const split=.027*Math.cos(x*20)*Math.sin(z*8+.5)
+     const tuck=Math.max(0,(z-.894)/.164)
+     return .679+ridge+pleat-split-.314*edge**10-.249*tuck*tuck
+    }
+    const blanket=cloth(bed,tarp,1.132,1.37,36,36,(x,z)=>{
+     const depth=z+.362+.011*Math.cos(12*x)
+     return [x,drape(x,depth),depth]
     })
     blanket.material=blanket.material.clone()
     blanket.material.side=T.DoubleSide
+    const border=cloth(bed,quilt,1.133,.111,36,5,(x,z,u,v)=>{
+     const depth=z-.267+.011*Math.cos(12*x)
+     return [x,drape(x,depth)+.012+.013*(1-v*v),depth]
+    })
+    border.material=border.material.clone()
+    border.material.side=T.DoubleSide
    }else pad(bed,0,.64,.47,1,1.18,.16,tarp)
    prop(tent,'cases',s*1.33,.12,1.43,.04,.98)
   }

@@ -1,3 +1,4 @@
+import {footwork,bodyScale,stepTarget,stride} from './gait.mjs'
 import {equipment} from './webbing.js'
 import * as T from 'three'
 import {model,person,V,group,mesh,PI,radial,clamp,mix,material} from './assets.js'
@@ -12,14 +13,6 @@ function shadow(scene,w,d){
  o.castShadow=o.receiveShadow=false
  return o
 }
-// A two-contact gait. Stride is driven by distance travelled, so each
-// planted foot moves back in body space at the speed of the actor.
-function stepTarget(u,pace){
- const contact=.6,step=(u-contact)/(1-contact)
- if(u<contact)return [(contact/2-u)*pace,0,0]
- const a=PI*step
- return [pace*contact*(ease(step)-.5),.138*Math.sin(a)**1.4,.36*Math.sin(2*a)]
-}
 const left='Left',right='Right'
 export function human(scene,kind,index,weapon=''){
  const rig=skeleton(kind,index)
@@ -28,46 +21,63 @@ export function human(scene,kind,index,weapon=''){
  const gun=weapon?createWeapon(weapon):null
  if(gun){
   mount.add(gun.root)
+  // Shorter reach calls for a support grip closer to the receiver.
+  if(kind==='medic'&&weapon==='rifle')gun.def.left[2]=.074
+  if(weapon==='auto')gun.def.left[2]=.159
+  if(kind==='scout'&&weapon==='rifle')gun.def.left[2]=.203
   equipment(rig,index)
   const hat=model('headgear').scene.getObjectByName(['helmet_kz45','patrol_cap','knitted_hat_01','patrol_cap'][index%4]).clone()
   rig.b.Head.add(hat)
-  hat.scale.setScalar(index%4===0?1.015:1.09)
+  hat.scale.setScalar((index%4===0?1.015:1.09)*(kind==="medic"?.932:1))
   hat.material=hat.material.clone()
   hat.material.color.set([0xc3bbab,0x929277,0xc99366,0x849495][index%4])
   for(const m of rig.meshes)if(/short04|afro/.test(m.material.name))m.visible=false
  }
  const base=rig.rest.Hips.clone()
- let scale=kind==='medic'?1.102:kind==='scout'?.961:1
- scale*=1+.013*Math.sin(index*8)
+ const scale=bodyScale(kind,index),plant=footwork()
  mount.scale.setScalar(scale)
  const radius=rig.rest.LeftFoot.y
  function pose(t,actor){
-  const {x=0,y=0,z=0,yaw=0,move=0,distance=0,ready=0,pitch=0,kick=0,check=0,reload=0,cycle=0,seat=0,talk=0,sleep=false}=actor
+  const {x=0,y=0,z=0,yaw=0,move=0,distance=0,ready=0,pitch=0,kick=0,check=0,reload=0,cycle=0,seat=0,talk=0,listen=0,glance=0,sleep=false}=actor
   mount.position.set(x,y,z);mount.rotation.y=yaw
   shadowBlob.position.set(x,y+.018,z);shadowBlob.rotation.y=yaw
-  const beat=t*2.1+index*1.34,breath=Math.sin(beat),stride=1.18
+  const beat=t*2.1+index*1.34,breath=Math.sin(beat)
+  const feet=plant(t,yaw,move>0||seat||sleep)
+  const hipsTurn=(feet[0].turn+feet[1].turn)*.36
   const phase=distance/(stride*scale)+.5*(index%2)
   const wave=Math.sin(phase*PI*2),strideCos=Math.cos(phase*PI*2)
   const sway=wave*.032*move+.005*Math.sin(beat*.46)
   const hips=base.clone()
   hips.y+=.0027*breath-move*(.059+.019*Math.cos(4*PI*phase))
-  hips.x+=sway
+  hips.x+=sway+.29*(feet[1].lift-feet[0].lift)
+  hips.y-=.027*Math.min(1,Math.abs(hipsTurn)*2.2)
   hips.y=mix(hips.y,.545/scale,seat)
-  let lean=.045+.105*move+.06*ready+seat*.178+.009*breath
-  let twist=weapon?-.39-.15*ready:.156*strideCos*move+.046*Math.sin(beat*.55)
+  let lean=.045+.105*move+(.105+.159*pitch)*ready+seat*.178+.009*breath
+  let twist=weapon?-.39-.09*ready:.156*strideCos*move+.046*Math.sin(beat*.55)
   let look=(1-ready)*(.24*Math.sin(beat*.47)+.14*Math.cos(beat*.77))
   let nod=(1-ready)*(.06+.056*breath+.41*check)+pitch*.67*ready+.11*seat
-  if(sleep){
-   hips.set(0,.887/scale+.004*breath,0)
-   lean=-PI/2;twist=0;nod=-1.48;look=.15
+  if(seat){
+   const attention=talk+listen
+   const accent=Math.sin(beat*1.91+.61*Math.sin(beat*2.2))
+   look=mix(look,glance+.043*Math.sin(beat),attention*.89)
+   nod+=talk*.043*accent+listen*.065*Math.sin(beat*2.11)
+   twist+=glance*attention*.37+talk*.058*breath
+   lean+=listen*.061+talk*.037*accent
   }
-  rig.body(hips,lean,twist,-sway*.88,look,nod,rot(sleep?-PI/2:0,-.084*strideCos*move,0))
+  if(sleep){
+   hips.set(0,.88/scale+.004*breath,0)
+   lean=-1.712;twist=0;nod=-1.55;look=.15
+  }
+  rig.body(hips,lean,twist,-sway*.88,look,nod,rot(sleep?-PI/2:0,hipsTurn-.084*strideCos*move,0))
   for(let s of [left,right]){
    const k=signOf(s)
-   let [step,lift,toe]=stepTarget((phase+(k>0?0:.5))%1,stride)
+   let [step,lift,toe]=stepTarget((phase+(k>0?0:.5))%1)
    let forward=mix(k*(weapon?.123:.055),step,move)
    let ankle=V(k*(weapon?.177:.116),radius+lift*move,forward)
-   let foot=rot(toe*move,k*.108*(1-move),0)
+   const support=feet[k>0?0:1]
+   ankle.applyAxisAngle(V(0,1,0),support.turn)
+   ankle.y+=support.lift
+   let foot=rot(toe*move,k*.108*(1-move)+support.turn,0)
    if(seat)ankle.lerp(V(.146*k,radius,.475+k*.036),seat)
    if(sleep){
     ankle.set(k*.12,.898/scale,base.y-radius-.015)
@@ -82,10 +92,10 @@ export function human(scene,kind,index,weapon=''){
    const angle=down+pitch*ready-kick*.083
    const Q=rot(angle,.08*(1-ready)-.27*check,-.068-.44*check)
    // Rotate around the shoulder pocket, so the butt stays with the torso.
-   const rear=V(-.123,rig.pos.RightArm.y+.014,.072)
+   const rear=V((kind==='medic'?-.096:-.123)+ready*.041,rig.pos.RightArm.y+.014,.072)
    const reach=V(0,-.068,pistol?.443:.316-.023*(1-ready)).applyQuaternion(Q)
    gun.root.position.copy(rear).add(reach)
-   gun.root.position.y+=.119*ready+.059*check
+   gun.root.position.y+=(pistol?.197:.167)*ready+.059*check
    gun.root.position.z-=kick*.033+check*.049
    gun.root.quaternion.copy(Q)
    gun.animate(kick,reload,cycle)
@@ -93,12 +103,13 @@ export function human(scene,kind,index,weapon=''){
   }else{
    for(let s of [left,right]){
     const k=signOf(s)
+    rig.joint(s+'Arm')
     const shoulder=rig.pos[s+'Arm']
     const arm=rig.b[s+'ForeArm'].position.length()+rig.b[s+'Hand'].position.length()
     const swing=-k*Math.sin((phase+.12)*2*PI)*move
     const target=V(k*.074,-arm+.035+Math.abs(swing)*.065,.08+swing*.22).add(shoulder)
     let wrist=rot(1.21-swing*.56,-k*.17,0)
-    const gesture=talk*(s===right?.8:.36)*(.52+.48*Math.sin(beat*.9))
+    const gesture=talk*(.645+k*.195*Math.sin(beat*.28+index))*(.56+.34*Math.sin(beat*1.13+k)+.1*Math.cos(beat*2.6))
     if(seat){
      target.lerp(V(k*.195,.709/scale,.382),seat)
      wrist.slerp(rot(.25,-k*.43,-k*.35),seat)
@@ -145,6 +156,8 @@ export function infected(scene,variant){
    m.customProgramCacheKey=()=> 'weathered'
   }
  })
+ const spine=root.getObjectByName('Spine2')
+ const baseSpine=spine.quaternion.clone()
  const mixer=new T.AnimationMixer(root)
  const clips=Object.fromEntries(model('infected').animations.map(clip=>[clip.name,mixer.clipAction(clip)]))
  let active=null
@@ -182,13 +195,16 @@ export function infected(scene,variant){
    const stride=key==='lurch'?1.105:key==='charge'?2.093:.847
    active.time=duration*((m.walked/(stride*mount.scale.x)+variant*.35)%1)
   }
+  // A stationary clip may not write new values every frame. Always
+  // remove the last additive hit reaction before sampling the next pose.
+  spine.quaternion.copy(baseSpine)
   mixer.update(dt)
+  baseSpine.copy(spine.quaternion)
   if(!dead&&m.impact>0){
-   const spine=root.getObjectByName('Spine2')
    spine.rotation.x-=Math.sin(m.impact*PI)*.32
   }
   contact.position.set(m.x,.034,m.z);contact.rotation.y=m.yaw
  }
  function visible(value){mount.visible=value;contact.visible=value}
- return {pose,visible,mount,head,clips,restart(){mixer.stopAllAction();active=null}}
+ return {pose,visible,mount,head,clips,restart(){mixer.stopAllAction();baseSpine.copy(spine.quaternion);active=null}}
 }

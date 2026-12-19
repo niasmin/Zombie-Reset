@@ -1,3 +1,4 @@
+import {roadsideFires} from "./smoke.js"
 import * as T from 'three'
 import {V,PI,group,mesh,clamp,rng,tex,radial,material,canvasTexture} from './assets.js'
 const heading=.48, sunDir=V(Math.sin(heading),.39,-Math.cos(heading)).normalize()
@@ -150,6 +151,7 @@ export function wilderness(scene,scenery,contact,low){
  const r=rng(9943),root=scenery.mount
  const prop=scenery.prop.bind(scenery,root)
  const clock={value:0}
+ roadsideFires(scene,clock,low)
  const bend=(m,strength)=>{
   m.customProgramCacheKey=()=> 'wind'+strength
   m.onBeforeCompile=s=>{

@@ -1,3 +1,6 @@
+import {uniforms} from './gait.mjs'
+import {coverIndex} from './cover.js'
+import {actorShadows,castActor} from './shadows.js'
 import * as T from 'three'
 import {V,PI,load,clamp,mix,group} from './assets.js'
 import {buildCamp} from './camp.js'
@@ -5,11 +8,11 @@ import {human,infected} from './cast.js'
 import {viewHands} from './weapons.js'
 import {film} from './film.js'
 import {effects} from './effects.js'
-import {guns,wrap} from './sim.mjs'
+import {guns,wrap,conversation} from './sim.mjs'
 import {SHOULDER} from './layout.mjs'
 
 const smooth=t=>t*t*(3-2*t)
-const cast=['ranger','scout','medic','ranger','scout','ranger','medic','ranger']
+
 const TWO=PI*2
 function patrol(stops,start,pace){
  const segments=[]
@@ -35,16 +38,16 @@ function patrol(stops,start,pace){
 function refugees(scene){
  const circle=(n)=>{let a=n*PI/3+.28;return {x:4.45+Math.sin(a)*1.59,z:3.04+Math.cos(a)*1.59,yaw:a+PI,seat:1}}
  const plans=[
-  ['medic',t=>({x:-4.42,z:-2.87,yaw:-PI/2,seat:1,talk:.46+.45*Math.sin(t)})],
-  ['ranger',t=>({x:-6.18,z:-2.69,yaw:PI/2,seat:1,talk:.5+.4*Math.cos(t+.42)})],
-  ['scout',t=>({...circle(1),talk:.41+.28*Math.sin(t*.6)})],
-  ['ranger',t=>({...circle(3),talk:.4})],
-  ['medic',()=>({x:6.29,z:-8.08,sleep:true})],
-  ['ranger',()=>({x:-9.01,z:8.08,yaw:PI,sleep:true})],
+  ['medic',t=>({x:-4.42,z:-2.87,yaw:-PI/2,seat:1})],
+  ['ranger',t=>({x:-6.18,z:-2.69,yaw:PI/2,seat:1})],
+  ['ranger',()=>circle(1)],
+  ['scout',()=>circle(3)],
+  ['medic',()=>({x:6.29,z:-8.29,sleep:true})],
+  ['ranger',()=>({x:-9.01,z:8.226,yaw:PI,sleep:true})],
   ['scout',patrol([[-7,-7.67,4],[-3.33,-5.36,.76],[3.52,-3.29,1.4],[2.64,-.26,2],[.7,-1.44,.7],[-2.8,-2.36,1.25]],4.3,1.08)],
   ['medic',patrol([[7.21,7.88,2.7],[3.76,5.74,.75],[-3.55,4.15,1.5],[-2.07,2.42,.76],[1.57,2.94,2],[3.11,5.42,1]],6.23,.95)]
  ]
- return plans.map(([kind,pose],i)=>({actor:human(scene,kind,9+i),pose}))
+ return plans.map(([kind,pose],i)=>({actor:human(scene,kind,9+i),pose,index:i}))
 }
 function faster(scene){
  const cache=new Map()
@@ -74,9 +77,12 @@ export async function world(canvas,s,preset,report){
  const environment=buildCamp(scene,!cinematic)
  report(.77)
  await frame()
+ const intersect=coverIndex(scene)
+ s.intersect=intersect
  const hands=viewHands()
  hands.scene.environment=scene.environment;hands.scene.environmentIntensity=.44
- const actors=s.guards.map((g,i)=>human(scene,cast[i],i,g.gun))
+ const movingShade=cinematic?actorShadows(renderer,scene):null
+ const actors=s.guards.map((g,i)=>human(scene,uniforms[i],i,g.gun))
  const people=refugees(scene)
  const fx=effects(scene,hands,lite)
  const foes=new Map(),pool=[]
@@ -85,6 +91,7 @@ export async function world(canvas,s,preset,report){
   const o=infected(scene,serial++)
   o.visible(false)
   if(lite)faster(o.mount)
+  if(movingShade)castActor(o.mount)
   return o
  }
  for(let i=0;i<9;i++)pool.push(recruit())
@@ -105,7 +112,7 @@ export async function world(canvas,s,preset,report){
   if(box.max.y<2.3&&(box.min.x>17.15||box.max.x< -17.15||box.min.z>17.15||box.max.z< -17.15))outdoor.push(o)
  }
  // Don't bake silhouettes from animated meshes into the static shadow map.
- for(let o of [...people.map(c=>c.actor),...actors])o.mount.traverse(m=>m.castShadow=false)
+ for(let o of [...people.map(c=>c.actor),...actors])castActor(o.mount)
  const frustum=new T.Frustum(),pm=new T.Matrix4(),tmp=new T.Sphere(V(),1.34)
  function visible(p){
   tmp.center.set(p.x,(p.y||0)+.93,p.z)
@@ -136,10 +143,19 @@ export async function world(canvas,s,preset,report){
    o.visible(show)
    if(show||trace.some(a=>a.g===g))o.pose(t,g)
   }
-  for(let {actor,pose} of people){
+  for(let {actor,pose,index} of people){
    const state=pose(t),show=visible(state)
    actor.visible(show)
-   if(show)actor.pose(t,state)
+   if(!show)continue
+   if(index<4){
+    const line=conversation(s,index>>1)
+    const active=line?.speaker===(index%2)
+    state.talk=active?line.emphasis:0
+    state.listen=active?0:line?.emphasis||0
+    // The stools face the stove. Turn inward to face the other speaker.
+    state.glance=index<2?0:index===2?-.48:.48
+   }
+   actor.pose(t,state)
   }
   for(let [m,c] of foes)if(!s.foes.includes(m)){
    c.visible(false);pool.push(c);foes.delete(m)
@@ -182,7 +198,7 @@ export async function world(canvas,s,preset,report){
  }
  let lastYaw=0,lastPitch=0,sx=0,sy=0
  function render(s,dt,view=null){
-  const p=s.player,t=s.time,bob=p.travel*2.19
+  const p=s.player,t=s.time,bob=(p.step+.5)*PI
   const def=guns[p.id],ads=smooth(p.ads),rifle=p.id==='rifle'
   const shake=s.shake
   const free=1-ads
@@ -206,12 +222,14 @@ export async function world(canvas,s,preset,report){
   sx=mix(sx,clamp(wrap(yaw-lastYaw)*.22,-.037,.037),.24)
   sy=mix(sy,clamp((pitch-lastPitch)*.28,-.034,.034),.22)
   lastYaw=yaw;lastPitch=pitch
-  const cycle=rifle?Math.sin(PI*clamp((1-p.cool/def.delay-.14)/.72,0,1)):0
+  const cycle=rifle&&!p.reload&&!p.swap&&!p.throwing?Math.sin(PI*clamp((1-p.cool/def.delay-.14)/.72,0,1)):0
   const gun=hands.pose(p.id,{time:t,bob,ads,kick:p.kick,cycle,run:p.run,sprint:p.sprint,
    swayX:sx,swayY:sy,reload:p.reload,swap:Math.sin(PI*p.swap),
-   grenade:Math.sin(p.throwing*PI),holding:p.throwing<.54})
+   throwing:p.throwing})
   fx.tick(s,gun,dt)
-  renderer.info.reset();renderer.clear()
+  renderer.info.reset()
+  movingShade?.()
+  renderer.clear()
   if(post)post.draw(scene,camera,t)
   else renderer.render(scene,camera)
   if(!view&&!(rifle&&ads>.93)){
@@ -231,5 +249,5 @@ export async function world(canvas,s,preset,report){
    gl.flush()
   }
  }
- return {render,draw,available,event,reset:fx.reset,camera,scene,size,renderer,actors,foes,lite}
+ return {render,draw,available,event,intersect,reset:fx.reset,camera,scene,size,renderer,actors,foes,lite}
 }

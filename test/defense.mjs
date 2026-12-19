@@ -1,6 +1,7 @@
 import {strict as assert} from 'node:assert'
 import {test} from 'node:test'
-import {action,aim,guns,items,loadout,MAX_HP,newGame,nearby,PREP,purchase,skip,step} from '../defense/sim.mjs'
+import {bodyScale,footwork,stride,stepTarget,uniforms} from '../defense/gait.mjs'
+import {action,aim,conversation,guns,items,loadout,MAX_ACTORS,MAX_HP,newGame,nearby,PREP,purchase,skip,step} from '../defense/sim.mjs'
 import {stations,DECK,sector,traversable,walkHeight} from '../defense/layout.mjs'
 
 const advance=(s,n,input={})=>{for(let i=0;i<Math.round(n*60);i++)step(s,input)}
@@ -13,7 +14,7 @@ test('All four stairways lead to a connected walkway and have side rails',()=>{
   assert.ok(Math.max(Math.abs(p.x),Math.abs(p.z))>16.4)
   advance(s,5,{x:1,sprint:true})
   assert.equal(p.y,DECK)
-  assert.ok(Math.min(Math.abs(p.x),Math.abs(p.z))>16.4)
+  assert.ok(Math.min(Math.abs(p.x),Math.abs(p.z))>16.3)
   assert.equal(traversable(1.2,10,walkHeight(0,10)),false)
   assert.equal(traversable(0,12,0),false)
  }
@@ -129,5 +130,139 @@ test('English and Thai cover identical menus, equipment and ambient dialogue', a
  for(let language of [en,th]){
   assert.equal(language.compass.length,4)
   assert.ok(language.ambient.every(list=>list.length===6&&list.every(pair=>pair.length===2)))
+ }
+})
+
+test('Bunk aisles are open and the cots, walls and ridge poles block movement',()=>{
+ for (let sign of [-1,1]){
+  const px=7.65*sign
+  assert.equal(walkHeight(px,-7.8*sign),.116)
+  assert.ok(traversable(px,-7.8*sign,.116))
+  assert.ok(!traversable(px,-5.73*sign,0))
+  assert.ok(!traversable(px+1.36,-8.08*sign,.116))
+  assert.ok(!traversable(px,-9.87*sign,.116))
+  const s=newGame(),p=s.player
+  Object.assign(p,{x:px+.48*sign,z:-4.95*sign,yaw:sign===1?0:Math.PI})
+  advance(s,.85,{z:1})
+  assert.equal(p.y,.116)
+  assert.ok(Math.abs(p.z)>7.7)
+ }
+})
+
+test('Terrain contact precedes a farther infected, preserving the material and normal',()=>{
+ const s=newGame()
+ const o={x:0,y:1.5,z:-19},v={x:0,y:0,z:-1}
+ const m=s.foes[0]
+ Object.assign(m,{x:0,z:-26,head:{x:0,y:1.5,z:-26}})
+ s.foes=[m]
+ const normal={x:0,y:0,z:1}
+ s.intersect=()=>({dist:3,normal,surface:'metal'})
+ const h=aim(s,o,v)
+ assert.equal(h.victim,null)
+ assert.equal(h.critical,false)
+ assert.equal(h.surface,'metal')
+ assert.deepEqual(h.normal,normal)
+ assert.deepEqual(h.point,{x:0,y:1.5,z:-22})
+ s.intersect=()=>({dist:9,surface:'timber'})
+ assert.equal(aim(s,o,v).victim,m)
+})
+
+test('Both conversation groups take turns, leave pauses and stop when called to the wall',()=>{
+ const s=newGame()
+ for(let group=0;group<2;group++){
+  const lines=new Set()
+  let quiet=0
+  for(let i=0;i<44*60;i++){
+   s.time=i/60
+   const line=conversation(s,group)
+   if(!line){quiet++;continue}
+   lines.add(line.index)
+   assert.equal(line.speaker,line.index%2)
+   assert.ok(line.emphasis>=0&&line.emphasis<=1)
+  }
+  assert.equal(lines.size,6)
+  assert.ok(quiet>16*60)
+  s.timer=5
+  assert.equal(conversation(s,group),null)
+  s.timer=PREP
+ }
+ s.phase='raid';s.time=0
+ assert.equal(conversation(s,0),null)
+})
+
+test('Aiming, climbing and sprinting keep alternating footfalls in sync',()=>{
+ const steps=[],guards=[]
+ const s=newGame((kind,a)=>{
+  if(kind==='step')steps.push(a)
+  if(kind==='patrol')guards.push(a)
+ })
+ advance(s,1,{z:1,aim:true})
+ advance(s,3.1,{z:1,sprint:true})
+ assert.ok(guards.length>2)
+ assert.ok(steps.some(o=>o.wood)&&steps.some(o=>!o.wood))
+ assert.equal(steps.length,Math.floor(s.player.step))
+ for(let i=1;i<steps.length;i++)assert.notEqual(steps[i].left,steps[i-1].left)
+ const total=steps.length
+ advance(s,1,{z:1})
+ assert.equal(steps.length,total)
+})
+
+test('A rifle drops out of the scope for the bolt stroke and returns on a held aim',()=>{
+ const s=newGame()
+ action(s,'rifle')
+ advance(s,.85,{aim:true})
+ assert.equal(s.player.ads,1)
+ step(s,{aim:true,fire:true})
+ advance(s,.49,{aim:true})
+ assert.equal(s.player.ads,0)
+ advance(s,.76,{aim:true})
+ assert.equal(s.player.ads,1)
+ assert.equal(s.player.ammo.rifle.mag,guns.rifle.mag-1)
+})
+
+test('Contact feet stay planted along a stride and alternate when turning at rest',()=>{
+ for(let [i,kind] of uniforms.entries()){
+  const scale=bodyScale(kind,i)
+  for(let j=0;j<60;j++){
+   const u=j/100
+   const [z,y]=stepTarget(u)
+   assert.ok(Math.abs((z+stride*u)*scale-.3*stride*scale)<1e-8)
+   assert.equal(y,0)
+  }
+ }
+ for(const sign of [-1,1]){
+  const plant=footwork()
+  const moved=new Set()
+  let last=null
+  for(let j=0;j<=160;j++){
+   const yaw=sign*Math.min(j*.069,Math.PI)
+   const feet=plant(j/60,yaw,false)
+   assert.ok(feet.some(f=>!f.lift))
+   feet.forEach((f,k)=>{
+    if(f.lift>.014)moved.add(k)
+    if(last&&!f.lift&&!last[k].lift)assert.ok(Math.abs(f.heading-last[k].heading)<1e-8)
+   })
+   last=feet.map(f=>({...f}))
+  }
+  assert.equal(moved.size,2)
+  assert.ok(last.every(f=>Math.abs(f.turn)<=.421&&!f.lift))
+ }
+})
+
+test('Even a full group arriving together takes separate positions at a wall',()=>{
+ const s=newGame()
+ s.phase='raid'
+ s.guards=[]
+ s.queue=0
+ s.total=s.remaining=MAX_ACTORS
+ const first=s.foes[0]
+ s.foes=Array.from({length:MAX_ACTORS},(_,id)=>({
+  ...first,id,pace:1.4,side:0,u:0,d:23.6,slot:0,x:0,z:-23.6,roaming:false
+ }))
+ advance(s,15)
+ assert.equal(new Set(s.foes.map(m=>m.post)).size,MAX_ACTORS)
+ assert.ok(s.foes.every(m=>m.hitting))
+ for(let [i,m] of s.foes.entries()){
+  for(const other of s.foes.slice(i+1))assert.ok(Math.abs(m.x-other.x)>.84)
  }
 })

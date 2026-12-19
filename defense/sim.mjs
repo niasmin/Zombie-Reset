@@ -1,3 +1,4 @@
+import {bodyScale,stride,uniforms} from './gait.mjs'
 // Distance is in metres. Keep all simulation, inventory and collision state
 // independent of the renderer. The browser drives this in fixed steps.
 import { DECK, WALK, EDGE, SHOULDER, stations, positions, sector, traversable, walkHeight } from './layout.mjs'
@@ -133,9 +134,9 @@ function at(o,v,t){
 export function aim(s,o,v){
  let dist=v.y<0?-o.y/v.y:96
  dist=Math.min(dist,96)
- // Slabs of the perimeter stop ground-level fire. Bullets fired from
- // the parapet can pass over the bags and hit the attackers below.
- for(const ax of ['x','z']){
+ // The standalone simulation uses a slab approximation. During play
+ // the rendered wall, sandbags, timber, doors and vehicle meshes decide.
+ if(!s.intersect)for(const ax of ['x','z']){
   if(!v[ax])continue
   let t=(Math.sign(v[ax])*16.73-o[ax])/v[ax]
   const h=o.y+v.y*t
@@ -154,6 +155,8 @@ export function aim(s,o,v){
    victim=m;critical=th<=Math.min(tb,tl);dist=t
   }
  }
+ const cover=s.intersect?.(o,v,dist)
+ if(cover&&cover.dist<dist)return {...cover,victim:null,critical:false,point:at(o,v,cover.dist)}
  return {victim,critical,point:at(o,v,dist),dist}
 }
 function damage(s,m,amount,player,critical,point){
@@ -230,7 +233,8 @@ function move(s,input,dt){
  const p=s.player
  const x=input.x||0,z=input.z||0
  const norm=Math.max(1,hypot(x,z))
- const aiming=input.aim&&!p.reload&&!p.swap&&!p.throwing
+ const shoulderBolt=p.id==='rifle'&&p.cool>.16&&p.cool<.99
+ const aiming=input.aim&&!p.reload&&!p.swap&&!p.throwing&&!shoulderBolt
  const sprint=input.sprint&&!input.fire&&!aiming&&z>0&&!p.reload&&!p.throwing
  p.ads=towards(p.ads,aiming?1:0,dt*5.8)
  p.sprint=towards(p.sprint,sprint?1:0,dt*5.2)
@@ -244,11 +248,14 @@ function move(s,input,dt){
  if(traversable(p.x,p.z+p.dz*dt,p.y))p.z+=p.dz*dt
  p.y=walkHeight(p.x,p.z)
  const delta=hypot(p.x-ox,p.z-oz)
- p.travel+=delta;p.step+=delta
+ // Step phase is shared by the camera, shoulders and footfalls.
+ const oldStep=Math.floor(p.step)
+ const length=aiming?.86:1.22+p.sprint*.48
+ p.travel+=delta
+ p.step+=delta/length
  p.run=ease(p.run,Math.min(1,delta/(dt*3.4)),dt*11)
- if(p.step>1.48+p.sprint*.34){
-  p.step=0
-  s.emit('step',{wood:p.y>.01})
+ if(Math.floor(p.step)!==oldStep){
+  s.emit('step',{wood:p.y>.01,left:!(oldStep%2)})
  }
 }
 function pilot(s,input,dt){
@@ -292,14 +299,17 @@ function atPost(s,g,dt){
  const old=g.u
  g.u=towards(g.u,goal,velocity*dt)
  Object.assign(g,sector(g.side,g.u,-15.78))
+ const footLength=stride*.5*bodyScale(uniforms[g.index],g.index)
+ const oldFoot=Math.floor(g.distance/footLength)
  g.distance+=Math.abs(g.u-old)
+ if(oldFoot!==Math.floor(g.distance/footLength))s.emit('patrol',{x:g.x,z:g.z,left:!!((g.index+oldFoot)%2)})
  g.move=towards(g.move,velocity>.05?1:0,dt*5.4)
  g.kick=towards(g.kick,0,dt*6.4)
  g.cd=Math.max(0,g.cd-dt)
  g.service=Math.max(0,g.service-dt)
  g.reload=g.service?1-g.service/guns[g.gun].reload:0
  g.bolting=Math.max(0,g.bolting-dt)
- g.cycle=g.bolting>0?Math.sin(PI*clamp((1-g.bolting-.16)/.6,0,1)):0
+ g.cycle=g.bolting>0&&!g.service?Math.sin(PI*clamp((1-g.bolting-.16)/.6,0,1)):0
  let target=null,dist=99
  if(live&&!walking){
   for(let m of s.foes){
@@ -313,8 +323,9 @@ function atPost(s,g,dt){
  g.yaw=turn(g.yaw,facing,dt*(deploy?4.5:3.1))
  g.ready=towards(g.ready,deploy&&!walking?1-.77*Math.sin(g.reload*PI):0,dt*2.58)
  const inspect=!deploy&&!walking&&((tempo>6&&tempo<8)||(tempo>18&&tempo<20))
+ const lastCheck=g.check
  g.check=towards(g.check,inspect?1:Math.sin(g.reload*PI)*.68,dt*2.28)
- if(inspect&&g.check>.56&&g.check<.6&&g.index%2===0)s.emit('inspect',g)
+ if(inspect&&g.check>.56&&lastCheck<=.56&&g.index%2===0)s.emit('inspect',g)
  g.pitch=towards(g.pitch,target?atan2(3,dist):.056,dt*2.6)
  if(!target||g.ready<.92||g.cd>0||Math.abs(wrap(facing-g.yaw))>.105)return
  const def=guns[g.gun]
@@ -330,6 +341,23 @@ function atPost(s,g,dt){
  const point={x:target.x+(hit?0:(random(s)-.5)*2.37),y:hit?1.15:.05,z:target.z}
  s.emit('cover',{g,point,fired:s.time})
  if(hit)damage(s,target,def.damage*(g.gun==='rifle'?.69:.72),false,false,point)
+}
+// After rounding the vehicles, claim the nearest open striking position.
+// There are two approaches per 2 m bay, enough for the entire actor cap
+// on one wall. The small variations leave at least 84 cm between roots.
+function reservePosition(s,m){
+ const taken=new Set()
+ for(const other of s.foes){
+  if(other.side===m.side&&other.hp>0&&other.post!==undefined)taken.add(other.post)
+ }
+ let best=Infinity
+ for(let post=0;post<MAX_ACTORS;post++){
+  if(taken.has(post))continue
+  const u=post-16.5
+  const cost=Math.abs(u-m.u)+.24*Math.abs(u-m.slot)
+  if(cost<best){best=cost;m.post=post}
+ }
+ m.slot=m.post-16.5+.078*sin(m.id*1.85)
 }
 function approach(s,m,dt){
  if(m.hp<=0){m.dead+=dt;return}
@@ -349,15 +377,16 @@ function approach(s,m,dt){
   front.alive++
   // The impact frame puts a wrist 84 cm in front of the root.
   // Some bays have a retaining barrier set 74 cm ahead of the wall.
-  const bay=Math.round((m.u+16)/2)
+  if(m.d<=23.65&&m.post===undefined)reservePosition(s,m)
+  const bay=Math.floor((m.post??0)/2)
   const offset=(bay%3===0?17.84:18.56)+.036*sin(m.id*38)
-  if(m.d>offset){
+  let pace=m.pace*(1-m.impact*.56)
+  if(m.post===undefined){
    let want=m.slot
    // Skirt the covered cars on the outer road. Their approach lanes
    // also serve as predictable gaps to line up shots and throws.
    const lane=[-8,-5,-10,-12][m.side]
    if(m.d>24&&Math.abs(want-lane)<3)want=lane+3*Math.sign(want-lane||1)
-   let pace=m.pace*(1-m.impact*.56)
    for(let other of s.foes){
     if(other===m||other.side!==m.side||other.hp<=0)continue
     const diff=m.u-other.u
@@ -367,7 +396,12 @@ function approach(s,m,dt){
     }
    }
    m.u=towards(m.u,want,dt*pace*.68)
-   m.d=Math.max(offset,m.d-pace*dt)
+   m.d-=pace*dt
+  }else if(m.d>offset||m.u!==m.slot){
+   const remaining=hypot(m.slot-m.u,m.d-offset)
+   const k=Math.min(1,pace*dt/remaining)
+   m.u=k===1?m.slot:ease(m.u,m.slot,k)
+   m.d=k===1?offset:ease(m.d,offset,k)
   }else{
    m.hitting=true
    m.attackTime+=dt
@@ -418,4 +452,20 @@ export function step(s,input={},dt=1/60){
  }
  if(!s.camp){s.phase='lost';s.emit('lost',{})}
  else if(s.phase==='raid'&&s.remaining===0)finish(s)
+}
+
+// Two small groups alternate lines. Dialogue, hand gestures and attentive
+// head turns share this clock, even if the listener changes languages.
+export function conversation(s,group){
+ if(s.phase!=='prep'||s.timer<=7)return null
+ const clock=s.time+group*7
+ const elapsed=clock%22
+ const turn=Math.floor(elapsed/4.05)
+ if(turn>2)return null
+ const index=(Math.floor(clock/22)%2)*3+turn
+ const local=elapsed-4.05*turn
+ const duration=3.81
+ if(local>=duration)return null
+ const edge=clamp(Math.min(local,duration-local,s.timer-7)/.47,0,1)
+ return {index,speaker:index%2,emphasis:edge*edge*(3-2*edge)}
 }
