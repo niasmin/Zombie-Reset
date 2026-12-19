@@ -1,44 +1,55 @@
 import * as T from 'three'
-import {canvasTexture,rng} from './assets.js'
+import { canvasTexture, rng } from './assets.js'
 
 // Smoke rises quickly at the heat source. The prevailing breeze takes
 // over as it cools and disperses between the buildings. Each column is
 // one draw call, animated in the vertex shader using simulation time.
-export function roadsideFires(scene,time,low){
- const rand=rng(9902)
- const density=canvasTexture(192,192,c=>{
-  for(let i=0;i<189;i++){
-   const a=rand()*Math.PI*2,r=rand()**.51*65
-   const x=96+Math.cos(a)*r,y=96+Math.sin(a)*r
-   const size=5+rand()*22
-   const g=c.createRadialGradient(x,y,0,x,y,size)
-   g.addColorStop(0,'rgba(255,255,255,'+(.55-.0068*r)+')')
-   g.addColorStop(1,'#fff0')
-   c.fillStyle=g;c.fillRect(x-size,y-size,size*2,size*2)
+export function roadsideFires(scene, time, low) {
+  const rand = rng(9902)
+  const density = canvasTexture(192, 192, (c) => {
+    for (let i = 0; i < 189; i++) {
+      const a = rand() * Math.PI * 2,
+        r = rand() ** 0.51 * 65
+      const x = 96 + Math.cos(a) * r,
+        y = 96 + Math.sin(a) * r
+      const size = 5 + rand() * 22
+      const g = c.createRadialGradient(x, y, 0, x, y, size)
+      g.addColorStop(0, 'rgba(255,255,255,' + (0.55 - 0.0068 * r) + ')')
+      g.addColorStop(1, '#fff0')
+      c.fillStyle = g
+      c.fillRect(x - size, y - size, size * 2, size * 2)
+    }
+  })
+  const count = low ? 13 : 21
+  const geo = new T.BufferGeometry()
+  const vertices = [],
+    seeds = [],
+    index = []
+  for (let i = 0; i < count + 6; i++) {
+    const k = vertices.length / 3
+    const flame = i >= count
+    const phase = flame ? (i - count) / 6 : i / count
+    const seed = rand() * 6.283
+    for (const [x, y] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      vertices.push(x, y, 0)
+      seeds.push(phase, seed, flame ? 1 : 0)
+    }
+    index.push(k, k + 1, k + 2, k, k + 2, k + 3)
   }
- })
- const count=low?13:21
- const geo=new T.BufferGeometry()
- const vertices=[],seeds=[],index=[]
- for(let i=0;i<count+6;i++){
-  const k=vertices.length/3
-  const flame=i>=count
-  const phase=flame?(i-count)/6:i/count
-  const seed=rand()*6.283
-  for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
-   vertices.push(x,y,0)
-   seeds.push(phase,seed,flame?1:0)
-  }
-  index.push(k,k+1,k+2,k,k+2,k+3)
- }
- geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
- geo.setAttribute('packet',new T.Float32BufferAttribute(seeds,3))
- geo.setIndex(index)
- geo.boundingSphere=new T.Sphere(new T.Vector3(4,9,0),18)
- const material=new T.ShaderMaterial({
-  uniforms:{density:{value:density},seconds:time},
-  transparent:true,depthWrite:false,
-  vertexShader:`
+  geo.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+  geo.setAttribute('packet', new T.Float32BufferAttribute(seeds, 3))
+  geo.setIndex(index)
+  geo.boundingSphere = new T.Sphere(new T.Vector3(4, 9, 0), 18)
+  const material = new T.ShaderMaterial({
+    uniforms: { density: { value: density }, seconds: time },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
    uniform float seconds;
    attribute vec3 packet;
    varying vec2 texCoord;
@@ -68,7 +79,7 @@ export function roadsideFires(scene,time,low){
     gl_Position=projectionMatrix*v;
     texCoord=.5+.5*position.xy;
    }`,
-  fragmentShader:`
+    fragmentShader: `
    uniform sampler2D density;
    varying vec2 texCoord;
    varying vec4 shade;
@@ -76,11 +87,14 @@ export function roadsideFires(scene,time,low){
     gl_FragColor=vec4(shade.rgb,shade.a*texture2D(density,texCoord).a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
-   }`
- })
- for(const [x,z] of [[-19.18,-31.68],[34.22,21.25]]){
-  const column=new T.Mesh(geo,material)
-  column.position.set(x,0,z)
-  scene.add(column)
- }
+   }`,
+  })
+  for (const [x, z] of [
+    [-19.18, -31.68],
+    [34.22, 21.25],
+  ]) {
+    const column = new T.Mesh(geo, material)
+    column.position.set(x, 0, z)
+    scene.add(column)
+  }
 }

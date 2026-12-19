@@ -56,8 +56,11 @@ copy(
   'utils/BufferGeometryUtils.js',
 )
 copy('node_modules/three/examples/jsm/utils/BufferGeometryUtils.js', 'merge.js')
-for(const [dest,src] of Object.entries(defenseFiles()))copy(src,dest)
-execFileSync(process.execPath,['scripts/build-offline.mjs', join(dest,'Last-Light.zip')])
+for (const [dest, src] of Object.entries(defenseFiles())) copy(src, dest)
+execFileSync(process.execPath, [
+  'scripts/build-offline.mjs',
+  join(dest, 'Last-Light.zip'),
+])
 put('.nojekyll', '')
 put(
   'index.html',
