@@ -336,3 +336,27 @@ test('Even a full group arriving together takes separate positions at a wall', (
       assert.ok(Math.abs(m.x - other.x) > 0.84)
   }
 })
+
+test('Grenades leave the extended hand at any camera angle', () => {
+  for (const pitch of [-1.32, -0.84, 0, 0.81, 1.35]) {
+    for (const yaw of [0, Math.PI / 2, Math.PI, -2.3]) {
+      let release
+      const state = newGame((type, item) => {
+        if (type === 'toss') release = { ...item }
+      })
+      const p = state.player
+      Object.assign(p, { x: 0, y: DECK, z: -16.4, pitch, yaw })
+      action(state, 'frag')
+      advance(state, 0.5)
+      assert.ok(release)
+      const dx = release.x - p.x
+      const dy = release.y - p.y - 1.63
+      const dz = release.z - p.z
+      const horizontal = dx * Math.sin(yaw) - dz * Math.cos(yaw)
+      const depth = horizontal * Math.cos(pitch) + dy * Math.sin(pitch)
+      const height = dy * Math.cos(pitch) - horizontal * Math.sin(pitch)
+      assert.ok(Math.abs(depth - 0.65) < 1e-6)
+      assert.ok(Math.abs(height + 0.12) < 1e-6)
+    }
+  }
+})
